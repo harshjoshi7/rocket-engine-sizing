@@ -13,6 +13,20 @@ from .thermochem import RocketCase, REACTANTS
 G0 = 9.80665
 
 
+def _number(minimum, strict, kind=float, what="value"):
+    """argparse type: a number above (strict) or at least (not strict) `minimum`.
+    argparse then names the option, prints usage and exits with status 2."""
+    def conv(text):
+        try:
+            v = kind(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{text!r} is not a valid {kind.__name__}")
+        if not np.isfinite(v) or (v <= minimum if strict else v < minimum):
+            raise argparse.ArgumentTypeError(f"{what} must be {'>' if strict else '>='} {minimum:g} (got {text})")
+        return v
+    return conv
+
+
 def cmd_perf(a):
     c = RocketCase(a.fuel, a.ox, a.of, a.pc, frozen=a.frozen)
     r = c.at_area_ratio(a.eps)
@@ -40,7 +54,7 @@ def cmd_design(a):
     print("report written to", path)
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(prog="rocketsizing", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -48,19 +62,24 @@ def main():
         s = sub.add_parser(name)
         s.add_argument("--fuel", required=True, choices=list(REACTANTS))
         s.add_argument("--ox", required=True, choices=list(REACTANTS))
-        s.add_argument("--pc", type=float, required=True, help="chamber pressure [Pa]")
-        s.add_argument("--eps", type=float, required=True, help="nozzle area ratio Ae/At")
+        s.add_argument("--pc", type=_number(0, True, what="chamber pressure"), required=True,
+                       help="chamber pressure [Pa]")
+        s.add_argument("--eps", type=_number(1, True, what="nozzle area ratio Ae/At"), required=True,
+                       help="nozzle area ratio Ae/At (> 1)")
         s.add_argument("--frozen", choices=["throat", "chamber"], default=None)
         if name == "perf":
-            s.add_argument("--of", type=float, required=True)
+            s.add_argument("--of", type=_number(0, True, what="mixture ratio"), required=True)
         else:
-            s.add_argument("--of-min", type=float, required=True)
-            s.add_argument("--of-max", type=float, required=True)
-            s.add_argument("--n", type=int, default=11)
+            s.add_argument("--of-min", type=_number(0, True, what="mixture ratio"), required=True)
+            s.add_argument("--of-max", type=_number(0, True, what="mixture ratio"), required=True)
+            s.add_argument("--n", type=_number(1, False, kind=int, what="number of samples"), default=11,
+                           help="number of mixture ratios to evaluate (>= 1)")
     s = sub.add_parser("design")
     s.add_argument("config")
     s.add_argument("--outdir", default="results")
-    a = p.parse_args()
+    a = p.parse_args(argv)
+    if a.cmd == "ofscan" and a.of_min > a.of_max:
+        p.error(f"--of-min ({a.of_min:g}) must not exceed --of-max ({a.of_max:g})")
     {"perf": cmd_perf, "ofscan": cmd_ofscan, "design": cmd_design}[a.cmd](a)
 
 

@@ -431,6 +431,13 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (S.dirty && !S.launch) { S.dirty = false; rebuild(); }
+  // Edits made during a launch are applied on Reset; say so instead of silently holding them.
+  const pending = !!(S.launch && S.dirty);
+  if (pending !== S.pendingShown) {
+    S.pendingShown = pending;
+    document.querySelectorAll(".pending").forEach(e => e.hidden = !pending);
+    $("out").classList.toggle("stale", pending);
+  }
   if (S.launch) stepLaunch(dt * 4);
   root.traverse(o => { if (o.userData.isPlume) o.material.uniforms.time.value = now / 1000; });
   controls.update();
