@@ -12,6 +12,17 @@ Every model is checked against published reference values or closed-form solutio
 
 It complements my [De Laval nozzle simulator](https://harshjoshi7.github.io/de-laval-nozzle-simulator/), which solves the quasi-1D flow inside a nozzle. This suite does not re-solve nozzle flow. It answers the system-level questions: which mixture ratio, what chamber pressure, how large a throat, how much turbine power, how much propellant and structure.
 
+**Interactive 3D explorer:** https://harshjoshi7.github.io/rocket-engine-sizing/. Change
+propellants, mixture ratio, chamber pressure, area ratio, thrust and mission inputs, and
+three views update live:
+
+- the two-stage vehicle, drawn to scale with its tanks;
+- a cut-away of either thrust chamber, coloured by equilibrium gas temperature, with the
+  plume at any altitude;
+- a vertical launch, flown with the sized engines.
+
+![Explorer: the study vehicle, to scale](results/explorer_vehicle.png)
+
 ## Quick start
 
 ```powershell
@@ -22,6 +33,13 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m rocketsizing perf --fuel "CH4(L)" --ox "O2(L)" --of 3.5 --pc 100e5 --eps 30
 .venv\Scripts\python.exe -m rocketsizing ofscan --fuel "H2(L)" --ox "O2(L)" --pc 60e5 --eps 80 --of-min 4 --of-max 7
 .venv\Scripts\python.exe -m rocketsizing design configs/two_stage_hydrolox.json
+```
+
+**Run the explorer locally.** Serve the `web` folder, then open http://127.0.0.1:8771.
+Three.js loads from the jsDelivr CDN, so internet access is needed.
+
+```powershell
+.venv\Scripts\python.exe -m http.server 8771 --bind 127.0.0.1 --directory web
 ```
 
 Propellant names: `H2(L)`, `O2(L)`, `CH4(L)`, `RP-1`, `CH6N2(L)` (MMH), `N2O4(L)`. Inputs are SI: pressures in Pa, thrust in N.
@@ -102,6 +120,65 @@ Tolerances in the table are set looser than the errors achieved, so that small v
 
 The left plot shows the classical result that the optimum Isp O/F for LOX/LH2 lies well below stoichiometric (7.94). It also shows that frozen flow moves the optimum leaner (about 4.1 vs 5.1) and costs up to about 30 s at high O/F, where recombination energy matters most.
 
+## Interactive explorer
+
+![Stage-1 engine cut-away at sea level](results/explorer_engine.png)
+
+A browser cannot run Cantera, so the explorer works in two layers:
+
+1. **Equilibrium data, pre-computed.** `tools/make_tables.py` runs the validated Python
+   models on grids and writes `web/data/tables.json` (about 20 s to generate):
+   - shifting-equilibrium expansion for LOX/LH2, LOX/CH4 and LOX/RP-1, over O/F (step
+     0.1 to 0.2), chamber pressure 2 to 25 MPa (8 levels), and 90 static pressures from
+     the chamber to p/pc = 2e-5;
+   - fuel-rich gas-generator and preburner gas at O/F 0.5 to 1.6 and 2 to 60 MPa. Below
+     O/F 0.5 the gas-only equilibrium fails or is unphysical;
+   - real-fluid isentropic pump enthalpy rise for LOX, LH2 and LCH4.
+
+   The browser interpolates these tables: cubic in O/F and log(pc), and monotone cubic in
+   log(Ae/At).
+2. **Everything else, ported line by line** to JavaScript (`web/js/rocket.js`): engine sizing,
+   sea-level and altitude Isp, the gas-generator iteration, the staged-combustion power
+   balance, tanks and optimal staging.
+
+`node tests/js/check_port.mjs` compares the browser code with exact Python results at points
+off the table grid. pytest also runs it when Node.js is installed. Result:
+[`results/js_port_check.md`](results/js_port_check.md), **38 of 38 checks pass**:
+
+| Check | Largest relative difference |
+|---|---|
+| Vacuum Isp, 36 random (propellant, O/F, pc, Ae/At) points | 6.9e-6 |
+| Chamber temperature, c\* | 8.4e-6 |
+| Exit pressure / exit temperature | 1.5e-3 / 1.9e-3 |
+| Gas-generator gas T, cp, k (18 random points) | 7e-4 |
+| Full design study (`configs/two_stage_hydrolox.json`): Isp, mass flows, diameters, GG flow, staged-combustion pressure ratio, lift-off mass, propellant masses, tank lengths | 4.4e-6 |
+
+What the explorer adds, and what is drawn only:
+
+- **Altitude.** Thrust and Isp at altitude use Isp(pa) = Isp_vac - pa (Ae/At) c\*/pc, the same
+  relation as the sea-level value, with US Standard Atmosphere 1976 pressure. The Summerfield
+  separation flag is pe < 0.4 pa.
+- **Chamber contour (drawing only).** The thrust from the 1-D model does not depend on it.
+  Assumed values:
+  - characteristic length L\* 0.9 m (LOX/LH2), 1.0 m (LOX/CH4) and 1.15 m (LOX/RP-1);
+  - contraction ratio 2.5;
+  - 30 deg convergent half-angle, with throat radii 1.5 Rt upstream and 0.382 Rt downstream;
+  - an 80% bell drawn as a parabola from 30 deg to 8 deg.
+
+  These are not an optimised Rao contour.
+- **Gas-temperature colours** are the equilibrium temperatures at each local area ratio,
+  from the tables.
+- **Plume shape and glow** are illustrative. Shock-diamond spacing follows the rough
+  1.3 De sqrt(pe/pa) rule.
+- **Stage-1 tanks** use the same thin-wall model as the upper stage. The Python study sizes
+  only the upper-stage tanks. RP-1 density is assumed to be 810 kg/m^3, because it is not a
+  Cantera fluid.
+- **Stage-1 engine count** multiplies the per-engine thrust for lift-off T/W. The staging
+  itself is unchanged.
+- **Launch** is a 1-D vertical rise with the sized engines' thrust at the local ambient
+  pressure and constant mass flow. There is no drag and no pitch-over, so it shows burn
+  times and staging, not an orbit.
+
 ## Assumptions and limitations
 
 - **Ideal performance basis.** The equilibrium results are one-dimensional, adiabatic and inviscid, exactly as in CEA. Divergence, boundary-layer, kinetic and combustion losses enter only through the user-chosen η_c\* and η_CF. The suite does not predict them.
@@ -125,6 +202,9 @@ rocketsizing/
   design.py          JSON-driven design study
   report.py          markdown report and plots
   __main__.py        command-line interface
+tools/make_tables.py equilibrium tables for the browser explorer
+web/                 interactive 3D explorer (Three.js): index.html, js/rocket.js (port), js/app.js
+tests/js/            browser port vs exact Python (check_port.mjs, reference.json)
 configs/             design inputs
 results/             generated validation report, design report, plots
 tests/               pytest wrapper around the validation cases
