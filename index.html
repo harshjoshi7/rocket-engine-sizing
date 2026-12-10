@@ -47,6 +47,8 @@
   #launchBox { position: fixed; right: 12px; bottom: 12px; max-width: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
   #launchOut:empty { display: none; }
   a { color: var(--acc); }
+  .pending { margin: 6px 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; background: rgba(187,128,9,.15); color: #f0b429; border: 1px solid rgba(187,128,9,.45); }
+  #out.stale { opacity: .5; }
 </style>
 </head>
 <body>
@@ -68,6 +70,7 @@
   <label class="chk"><input type="checkbox" id="xray" checked>X-ray skin (show tanks inside)</label>
 
   <h2>Results</h2>
+  <div class="pending" hidden>Design changed during the launch. Results and the vehicle still show the launched design; press Reset under the launch button to apply the change.</div>
   <div id="out" class="grid3"></div>
   <div id="warn" class="badge"></div>
 
@@ -97,6 +100,7 @@
 <div id="launchBox">
   <div class="row"><button id="launch">&#9650; Launch (vertical, 4&times; speed)</button><button id="resetLaunch">Reset</button></div>
   <div id="launchOut" style="margin-top:6px"></div>
+  <div class="pending" hidden>Changes pending: press Reset to apply them to the next launch.</div>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>
