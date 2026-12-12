@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rocket engine and launcher sizing: interactive 3D</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 C20 8 20 18 19 24 H13 C12 18 12 8 16 2Z' fill='%23e6edf3'/><path d='M14 25 L16 31 L18 25Z' fill='%23f59e1b'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 C20 8 20 18 19 24 H13 C12 18 12 8 16 2Z' fill='%23eef3f8'/><path d='M14 25 L16 31 L18 25Z' fill='%23ffd84d'/></svg>">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -12,95 +12,213 @@
 } }
 </script>
 <style>
-  :root { --panel: rgba(22,27,34,0.94); --line: #30363d; --ink: #e6edf3; --ink2: #8b949e; --acc: #79c0ff; }
+  :root { --ink: #eef3f8; --muted: #9fb3c8; --panel: rgba(12, 17, 25, 0.74); --line: rgba(255,255,255,0.12); --accent: #ffd84d;
+          --ok: #7ee2a0; --warn: #ffb454; --bad: #ff8a7a; --field: #18212e; --btn: #1c2735; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0d1117; color: var(--ink); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  ::selection { background: rgba(255,216,77,.35); color: #fff; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #panel { position: fixed; left: 12px; top: 12px; bottom: 12px; width: 350px; background: var(--panel); border: 1px solid var(--line);
-           border-radius: 10px; padding: 12px 14px; overflow-y: auto; transition: transform .2s; }
-  body.collapsed #panel { transform: translateX(-370px); }
-  #collapse { position: fixed; left: 12px; top: 12px; z-index: 5; display: none; }
-  body.collapsed #collapse { display: block; }
-  h1 { font-size: 15px; margin: 0 0 2px; }
-  .sub { color: var(--ink2); font-size: 12px; margin-bottom: 6px; }
-  details { border-top: 1px solid var(--line); padding: 4px 0; }
-  summary { cursor: pointer; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); font-weight: 600; padding: 6px 0; }
-  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); margin: 12px 0 6px; font-weight: 600; }
-  .sl { margin: 5px 0; }
-  .sl label { display: flex; justify-content: space-between; font-size: 12px; gap: 8px; }
-  .sl label span { color: var(--acc); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  input[type=range] { width: 100%; accent-color: #58a6ff; margin: 2px 0 0; }
-  .grid3 { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 10px; font-variant-numeric: tabular-nums; font-size: 12px; }
-  .grid2 { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-variant-numeric: tabular-nums; font-size: 12px; }
-  .grid3 div:nth-child(3n+1), .grid2 div:nth-child(odd) { color: var(--ink2); }
-  .badge { margin-top: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
-  .badge.ok { background: rgba(46,160,67,.15); color: #7ee787; border: 1px solid rgba(46,160,67,.4); }
-  .badge.warn { background: rgba(187,128,9,.15); color: #f0b429; border: 1px solid rgba(187,128,9,.45); }
-  button, select { background: #21262d; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font: inherit; cursor: pointer; }
-  button:hover { border-color: #8b949e; }
-  button.on { background: #1f6feb; border-color: #1f6feb; }
+  #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #tags svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #tags line { stroke: rgba(238,243,248,.55); stroke-width: 1; }
+  #tags circle { fill: var(--ink); }
+  .tag { position: absolute; transform: translateY(-50%); white-space: nowrap; background: rgba(10,14,21,.72); backdrop-filter: blur(6px);
+         border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px 4px; font-size: 11.5px; line-height: 1.3; }
+  .tag b { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .tag i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+  .tag span { display: block; color: var(--muted); font: 11px var(--mono); }
+  .tag.left { transform: translate(-100%, -50%); }
+
+  /* panel: same construction as the 6-DOF simulator */
+  #panel { position: fixed; top: 12px; left: 12px; width: 320px; max-height: calc(100vh - 24px); overflow: auto; background: var(--panel);
+    backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; scrollbar-width: thin; scrollbar-color: #33435a transparent; }
+  #panel.collapsed > :not(header) { display: none; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .2px; }
+  h1 small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+  #panelToggle { flex: none; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; width: 28px; height: 28px; cursor: pointer; }
+  .lab, .sl label { display: block; color: var(--muted); font-size: 11px; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .5px; }
+  .sl label { margin: 9px 0 3px; }
+  .sl label span, .lab span { float: right; color: var(--ink); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  select, input[type=range] { width: 100%; }
+  select { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
+  input[type=range] { accent-color: var(--accent); margin: 2px 0 0; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .chk { display: flex; gap: 6px; align-items: center; font-size: 12px; margin: 4px 0; }
-  .legend { height: 10px; border-radius: 3px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); margin-top: 4px; }
-  .legend-l { display: flex; justify-content: space-between; color: var(--ink2); font-size: 11px; }
-  .note { color: var(--ink2); font-size: 11px; margin-top: 8px; }
-  #launchBox { position: fixed; right: 12px; bottom: 12px; max-width: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
-  #launchOut:empty { display: none; }
-  a { color: var(--acc); }
-  .pending { margin: 6px 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; background: rgba(187,128,9,.15); color: #f0b429; border: 1px solid rgba(187,128,9,.45); }
-  #out.stale { opacity: .5; }
+  button.b { flex: 1; background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; cursor: pointer; font: inherit; white-space: nowrap; }
+  button.b:hover { background: #26344a; }
+  button.b.on { border-color: var(--accent); color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  kbd { background: #243246; border: 1px solid #3a4c66; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 600 11px var(--mono); color: var(--ink); }
+  button.b kbd { margin-left: 4px; }
+
+  /* key numbers: instrument-style readouts */
+  .ro { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+  .ro div { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
+  .ro small { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; }
+  .ro b { font: 600 14px var(--mono); }
+  .ro b em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 3px; }
+  .grid3, .grid2 { display: grid; gap: 3px 10px; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  .grid3 { grid-template-columns: 1fr auto auto; }
+  .grid2 { grid-template-columns: 1fr auto; }
+  .grid3 div:nth-child(3n+1), .grid2 div:nth-child(odd) { color: var(--muted); }
+  .grid3 div:nth-child(-n+3) { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; }
+  #out.stale, .ro.stale { opacity: .45; }
+  .badge { margin-top: 10px; padding: 7px 9px; border-radius: 7px; font-size: 12px; display: flex; gap: 7px; align-items: flex-start; }
+  .badge svg { flex: none; margin-top: 1px; }
+  .badge.ok { background: rgba(126,226,160,.09); color: var(--ok); border: 1px solid rgba(126,226,160,.3); }
+  .badge.warn { background: rgba(255,180,84,.1); color: var(--warn); border: 1px solid rgba(255,180,84,.35); }
+  details { border-top: 1px solid var(--line); margin-top: 12px; }
+  summary { cursor: pointer; list-style: none; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; padding: 10px 0 0; display: flex; justify-content: space-between; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font: 600 13px var(--mono); }
+  details[open] summary::after { content: "\2212"; }
+  details .row { margin-top: 8px; }
+  .chk { display: flex; gap: 7px; align-items: center; font-size: 12px; margin: 8px 0 0; color: var(--ink); text-transform: none; letter-spacing: 0; cursor: pointer; }
+  .chk input { accent-color: var(--accent); margin: 0; }
+  .legend { height: 8px; border-radius: 3px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); margin-top: 8px; }
+  .legend-l { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .note { color: var(--muted); font-size: 11.5px; margin-top: 10px; }
+  .note code { font: 11px var(--mono); }
+  a { color: #8cc8ff; text-underline-offset: 2px; }
+  .pending { margin: 8px 0 0; padding: 7px 9px; border-radius: 7px; font-size: 12px; background: rgba(255,180,84,.1); color: var(--warn); border: 1px solid rgba(255,180,84,.35); }
+
+  /* flight display: bottom centre, like the simulator's instrument strip */
+  #fd { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: stretch; }
+  #fd .box { background: var(--panel); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  body.pp #fd { left: calc(50% + 166px); }
+  #fd .go { display: flex; flex-direction: column; gap: 6px; justify-content: center; min-width: 130px; }
+  #fd.flying .go { min-width: 0; }
+  #fd.flying #launch { display: none; }
+  #fd .go button.b { flex: none; }
+  #launch { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #launch:disabled { opacity: .45; cursor: default; }
+  .tele { display: grid; grid-template-columns: repeat(3, auto); gap: 2px 16px; align-content: center; font: 12px var(--mono); }
+  .tele small { color: var(--muted); font-family: system-ui, "Segoe UI", sans-serif; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; display: block; }
+  .tele b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tele b em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 3px; }
+  .bars { display: grid; grid-template-columns: auto 90px; gap: 5px 8px; align-items: center; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-top: 6px; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
+  #plot { width: 220px; height: 92px; display: block; }
+  #events { font: 11px var(--mono); color: var(--muted); min-width: 190px; }
+  #events div { white-space: nowrap; }
+  #events div.now { color: var(--ink); }
+  #fd .live { display: none; }
+  #fd.flying .live { display: block; }
+  #fd.flying .tele.live { display: grid; }
+  #fd .pre { display: grid; }
+  #fd.flying .pre { display: none; }
+
+  #view-chip { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--panel); backdrop-filter: blur(10px);
+               border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px; display: none; }
+  #view-chip.show { display: block; }
+  #view-chip.bad { color: var(--bad); border-color: rgba(255,138,122,.4); }
+  #hint { position: fixed; right: 12px; top: 12px; color: var(--muted); font-size: 11px; background: var(--panel); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; }
+
+  #help { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,8,14,0.6); z-index: 20; }
+  #help.open { display: flex; }
+  #help .card { background: #121a26; border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; max-width: 600px; max-height: 90vh; overflow: auto; }
+  #help h2 { margin: 0 0 12px; font-size: 17px; }
+  #help table { border-collapse: collapse; width: 100%; }
+  #help td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #help td:first-child { white-space: nowrap; }
+
+  @media (max-width: 899px) {
+    #panel { width: auto; right: 12px; max-height: 56vh; top: auto; bottom: 12px; }
+    #fd { top: 12px; bottom: auto; left: 12px; right: 12px; transform: none; flex-wrap: wrap; }
+    #fd .box.plotbox, #fd .box.evbox, #hint { display: none !important; }
+    #fd .go { min-width: 0; flex: 1 1 100%; flex-direction: row; } #fd .box.pre { flex: 1 1 100%; } #fd .go button.b { flex: 1; }
+    .tag { font-size: 11px; } .tag span { font-size: 10px; }
+    #view-chip { top: auto; bottom: calc(56vh + 24px); }
+  }
 </style>
 </head>
 <body>
-<canvas id="view"></canvas>
-<button id="collapse" title="Show the panel">&#9776; Panel</button>
-<aside id="panel">
-  <div style="display:flex;justify-content:space-between;align-items:start">
-    <div><h1>Rocket engine and launcher sizing</h1><div class="sub">Chemical-equilibrium performance, engine cycles, tanks and optimal staging, live</div></div>
-    <button id="hide" title="Hide the panel">&laquo;</button>
+<canvas id="view" aria-label="3D view of the launcher or thrust chamber"></canvas>
+<div id="tags"><svg></svg></div>
+
+<div id="panel">
+  <header>
+    <h1>Rocket engine and launcher sizing<small>Chemical equilibrium, engine cycles, tanks and optimal staging, live</small></h1>
+    <button id="panelToggle" title="Collapse panel" aria-label="Collapse panel">&#8801;</button>
+  </header>
+
+  <div class="lab">View</div>
+  <div class="row">
+    <button class="b" data-view="vehicle">Launcher <kbd>1</kbd></button>
+    <button class="b" data-view="upper">Upper <kbd>2</kbd></button>
+    <button class="b" data-view="booster">Stage 1 <kbd>3</kbd></button>
   </div>
-  <div class="row" style="margin:6px 0">
-    <button data-view="vehicle">Vehicle</button><button data-view="upper">Upper engine</button><button data-view="booster">Stage-1 engine</button>
-  </div>
+  <label class="chk" id="xrayRow"><input type="checkbox" id="xray" checked>Cutaway: show the tanks inside <kbd>X</kbd></label>
   <div id="altRow" hidden>
     <div class="sl"><label for="alt">Altitude (ambient pressure)<span id="altV">0 km</span></label><input type="range" id="alt" min="0" max="80" step="0.5" value="0"></div>
-    <div id="altOut" class="note" style="margin-top:2px"></div>
     <div class="legend"></div><div class="legend-l"><span>300 K</span><span>Gas temperature (equilibrium)</span><span>3800 K</span></div>
+    <div id="altOut" class="note"></div>
   </div>
-  <label class="chk"><input type="checkbox" id="xray" checked>X-ray skin (show tanks inside)</label>
 
-  <h2>Results</h2>
-  <div class="pending" hidden>Design changed during the launch. Results and the vehicle still show the launched design; press Reset under the launch button to apply the change.</div>
-  <div id="out" class="grid3"></div>
+  <div class="lab">Launcher</div>
+  <div class="pending" hidden>Design changed during the launch. The numbers and the vehicle still show the launched design; press Reset to apply the change.</div>
+  <div class="ro" id="key"></div>
   <div id="warn" class="badge"></div>
 
+  <details><summary>Engine performance</summary><div id="out" class="grid3"></div></details>
   <details open><summary>Upper-stage engine</summary>
-    <div class="row"><select id="upperPair" title="Propellants"></select></div>
+    <div class="row"><select id="upperPair" aria-label="Upper-stage propellants"></select></div>
     <div id="upperSl"></div></details>
   <details><summary>Stage-1 engines</summary>
-    <div class="row"><select id="boosterPair" title="Propellants"></select></div>
+    <div class="row"><select id="boosterPair" aria-label="Stage-1 propellants"></select></div>
     <div id="boosterSl"></div></details>
   <details><summary>Upper-stage turbopump cycle</summary>
-    <div class="row" style="font-size:12px">Isp used for staging:
-      <select id="cycleSel"><option value="gg">gas generator (dumped flow)</option><option value="sc">staged combustion (no loss)</option></select></div>
-    <div id="cycleSl"></div><div id="cyc" class="grid2" style="margin-top:6px"></div></details>
+    <div class="sl"><label for="cycleSel">Isp used for staging</label>
+      <select id="cycleSel"><option value="gg">Gas generator (turbine flow dumped)</option><option value="sc">Staged combustion (no loss)</option></select></div>
+    <div id="cycleSl"></div><div id="cyc" class="grid2"></div></details>
   <details open><summary>Mission and vehicle</summary>
-    <div id="missionSl"></div><div id="mis" class="grid2" style="margin-top:6px"></div></details>
-  <div class="row" style="margin-top:8px"><button id="resetAll">Reset to study case</button></div>
+    <div id="missionSl"></div><div id="mis" class="grid2"></div></details>
+  <div class="row" style="margin-top:14px"><button class="b" id="resetAll">Reset to study case</button><button class="b" id="helpBtn">Controls <kbd>H</kbd></button></div>
 
   <div class="note">
     Performance: shifting chemical equilibrium (NASA Glenn data, Cantera), validated against NASA CEA, pre-computed on grids
     and interpolated here (within 0.2 % of exact values; the reference design matches to 1e-5, <code>tests/js/check_port.mjs</code>).
     Sizing, cycles, tanks and staging are line-by-line ports of the Python models.
     Drawn only: chamber contour (assumed L*, contraction ratio 2.5, 80 % bell with 30&deg;/8&deg; wall angles), plume shape,
-    stage-1 tanks (RP-1 density assumed 810 kg/m&sup3;) and the launch animation (vertical, no drag).
+    stage-1 tanks (RP-1 density assumed 810 kg/m&sup3;), the launch site and the launch animation (vertical, no drag).
     <br><a href="https://github.com/harshjoshi7/rocket-engine-sizing">Source and validation</a>
   </div>
-</aside>
-<div id="launchBox">
-  <div class="row"><button id="launch">&#9650; Launch (vertical, 4&times; speed)</button><button id="resetLaunch">Reset</button></div>
-  <div id="launchOut" style="margin-top:6px"></div>
-  <div class="pending" hidden>Changes pending: press Reset to apply them to the next launch.</div>
+</div>
+
+<div id="fd">
+  <div class="box go">
+    <button class="b" id="launch">Launch <kbd>L</kbd></button>
+    <button class="b" id="resetLaunch">Reset <kbd>R</kbd></button>
+  </div>
+  <div class="box tele pre" id="pre"></div>
+  <div class="box live">
+    <div class="tele live" id="tele"></div>
+    <div class="bars"><span>Stage 1</span><div class="bar"><i id="bar1"></i></div><span>Stage 2</span><div class="bar"><i id="bar2"></i></div></div>
+  </div>
+  <div class="box live plotbox"><canvas id="plot" width="440" height="184" aria-label="Altitude against time"></canvas></div>
+  <div class="box live evbox"><div id="events"></div></div>
+</div>
+<div id="launchOut" hidden></div>
+<div id="view-chip"></div>
+<div id="hint">Drag to orbit &middot; scroll to zoom &middot; right-drag to pan</div>
+
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="helpT">
+  <div class="card">
+    <h2 id="helpT">Controls</h2>
+    <table>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Launcher, upper-stage engine, stage-1 engine</td></tr>
+      <tr><td><kbd>X</kbd></td><td>Cutaway of the launcher skin, to see the sized tanks</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Launch: vertical rise at 4&times; speed with the sized engines (illustration: no drag, no pitch-over)</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Reset the launch; changes made during a launch apply here</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Show or hide the panel</td></tr>
+      <tr><td>Mouse</td><td>Drag to orbit, scroll to zoom, right-drag to pan</td></tr>
+      <tr><td><kbd>H</kbd> / <kbd>Esc</kbd></td><td>Show or hide this help</td></tr>
+    </table>
+    <p class="note">Engine views: the half-section is coloured by the equilibrium gas temperature at each local area ratio; the
+      altitude slider sets the ambient pressure, which shapes the plume and the expansion state.</p>
+  </div>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>
