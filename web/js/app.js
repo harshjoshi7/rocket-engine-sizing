@@ -1,8 +1,10 @@
 // Interactive 3D rocket engine and launcher sizing explorer.
 // Numbers: web/js/rocket.js (port of rocketsizing/, equilibrium from Cantera tables).
-// Geometry of the chamber contour and the plume shape are illustrative (see README).
+// Drawn only (not part of any model): the chamber contour, the plume shape, the launch site
+// (pad, launch mount, tower, terrain, sky) and the vertical launch animation (see README).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Tables, design, G0, pressureAt, FLUID } from "./rocket.js";
 
 const $ = id => document.getElementById(id);
@@ -14,7 +16,7 @@ const pairOf = e => e.fuel === "H2(L)" ? "LOX/LH2" : e.fuel === "CH4(L)" ? "LOX/
 // assumptions used only to draw the thrust chamber (not part of the performance model)
 const LSTAR = { "LOX/LH2": 0.9, "LOX/CH4": 1.0, "LOX/RP-1": 1.15 };   // m, Sutton & Biblarz / Huzel & Huang typical ranges
 const CONTRACTION = 2.5, THETA_N = 30 * Math.PI / 180, THETA_E = 8 * Math.PI / 180;
-const PROP_COL = { "O2(L)": "#8cc4ff", "H2(L)": "#e9f1ff", "CH4(L)": "#93d99b", "RP-1": "#e3a74f" };
+const PROP_COL = { "O2(L)": "#8cc4ff", "H2(L)": "#dfe8f5", "CH4(L)": "#93d99b", "RP-1": "#e3a74f" };
 const PROP_NAME = { "O2(L)": "LOX", "H2(L)": "LH2", "CH4(L)": "LCH4", "RP-1": "RP-1" };
 
 const S = {
@@ -24,35 +26,168 @@ const S = {
   nBooster: 1, view: "vehicle", alt: 0, xray: true, dirty: true, d: null, err: null, launch: null,
 };
 
-// ------------------------------------------------------------------ scene
+// ------------------------------------------------------------------ renderer, camera, lights
 const canvas = $("view");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2e6);
-const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
-const hemi = new THREE.HemisphereLight(0xdde8ff, 0x3a3630, 1.4); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(40, 80, 30); scene.add(sun);
-const SKY = new THREE.Color("#6f9fd8"), SPACE = new THREE.Color("#04060c"), DARKBG = new THREE.Color("#0d1117");
-const ground = new THREE.Mesh(new THREE.CircleGeometry(4000, 64), new THREE.MeshStandardMaterial({ color: 0x4d5a3e, roughness: 1 }));
-ground.rotation.x = -Math.PI / 2; scene.add(ground);
-const pad = new THREE.Mesh(new THREE.CylinderGeometry(14, 16, 1.2, 48), new THREE.MeshStandardMaterial({ color: 0x8a8d91, roughness: 0.9 }));
-pad.position.y = -0.6; scene.add(pad);
-let root = new THREE.Group(); scene.add(root);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495;
+const SUN_DIR = new THREE.Vector3(0.62, 0.52, 0.58).normalize();
+const hemi = new THREE.HemisphereLight(0xd6e4ff, 0x5c5444, 1.15); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+const glow = new THREE.PointLight(0xff9a4a, 0, 0, 2); scene.add(glow);          // exhaust light on the pad during a launch
+const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+const HORIZON = srgb(0.74, 0.81, 0.88), SPACE_FOG = srgb(0.02, 0.03, 0.06), STUDIO = new THREE.Color("#0b1020");
 
-function label(text, color = "#e6edf3", px = 40) {
-  const c = document.createElement("canvas"), g = c.getContext("2d"), font = `600 ${px}px system-ui, Segoe UI, sans-serif`;
-  const lines = text.split("\n"); g.font = font;
-  c.width = Math.ceil(Math.max(...lines.map(l => g.measureText(l).width))) + 20; c.height = lines.length * (px + 8) + 12;
-  g.font = font; g.fillStyle = "rgba(13,17,23,0.78)"; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = color; g.textBaseline = "top"; lines.forEach((l, i) => g.fillText(l, 10, 8 + i * (px + 8)));
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
-  s.renderOrder = 20; s.userData.aspect = c.width / c.height; return s;
+// ------------------------------------------------------------------ sky: gradient dome that fades to space with altitude
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+  uniforms: { sunDir: { value: SUN_DIR }, space: { value: 0 } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position = p.xyww; }`,
+  fragmentShader: `uniform vec3 sunDir; uniform float space; varying vec3 vDir;
+    void main(){ vec3 d = normalize(vDir); float h = d.y; float s = max(dot(d, sunDir), 0.);
+      vec3 zen = vec3(0.20,0.42,0.76), hor = vec3(0.74,0.81,0.88), gnd = vec3(0.50,0.53,0.55);
+      vec3 c = h > 0. ? mix(hor, zen, pow(clamp(h,0.,1.), 0.5)) : mix(hor, gnd, clamp(-h*8.,0.,1.));
+      c += vec3(1.,.93,.78)*(pow(s,900.)*3. + pow(s,10.)*0.22);
+      vec3 sp = vec3(0.005,0.01,0.025) + vec3(1.,.96,.88)*pow(s,1400.)*4. + vec3(0.12,0.30,0.70)*exp(-abs(h+0.03)*30.)*0.7;
+      gl_FragColor = vec4(mix(c, sp, space), 1.); }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1e5, 48, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10;
+scene.add(sky);
+const stars = (() => {
+  const n = 2500, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(9e4); p.set([v.x, Math.abs(v.y) * 0.9 + v.y * 0.1, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  m.frustumCulled = false; return m;
+})();
+scene.add(stars);
+scene.fog = new THREE.Fog(HORIZON.clone(), 500, 11000);
+
+// ------------------------------------------------------------------ launch site (static part)
+function canvasTex(size, base, blots, rep) {
+  const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d");
+  g.fillStyle = base; g.fillRect(0, 0, size, size);
+  for (const [n, cols, rMax, a] of blots) for (let i = 0; i < n; i++) {
+    g.globalAlpha = a * Math.random(); g.fillStyle = cols[i % cols.length];
+    g.beginPath(); g.ellipse(Math.random() * size, Math.random() * size, Math.random() * rMax + 1, Math.random() * rMax + 1, Math.random() * 3, 0, 7); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8; return t;
 }
-const sized = (s, h) => (s.scale.set(h * s.userData.aspect, h, 1), s);
-function disposeTree(o) { o.traverse(n => { n.geometry?.dispose(); const m = n.material; if (m) [m].flat().forEach(x => { x.map?.dispose(); x.dispose(); }); }); }
+const GROUND_Y = -3;
+const site = new THREE.Group(); scene.add(site);
+// ground: fine detail from a tiled grey texture, large-scale hue from vertex colours, gentle swell beyond the pad
+const ground = (() => {
+  const g = new THREE.PlaneGeometry(30000, 30000, 200, 200); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3);
+  const nz = (x, z) => Math.sin(x * 0.0021 + 1.3) * Math.cos(z * 0.0017) + 0.6 * Math.sin(x * 0.0057 - z * 0.0043 + 2) + 0.35 * Math.sin(x * 0.013 + z * 0.011);
+  const A = srgb(0.43, 0.47, 0.30), B = srgb(0.56, 0.53, 0.37), Cc = srgb(0.34, 0.42, 0.25), tmp = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), n = nz(x, z);
+    p.setY(i, r < 400 ? 0 : Math.min(1, (r - 400) / 3000) * 40 * (nz(z * 0.7, x * 0.7) + 0.4));
+    tmp.copy(A).lerp(n > 0 ? B : Cc, Math.min(1, Math.abs(n) * 0.7)); col.set([tmp.r, tmp.g, tmp.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1,
+    map: canvasTex(512, "#d0d0d0", [[2600, ["#b4b4b4", "#e2e2e2", "#a8a8a8"], 9, 0.45]], 260) }));
+  m.position.y = GROUND_Y; m.receiveShadow = true; return m;
+})();
+site.add(ground);
+const concreteTex = canvasTex(256, "#a9a8a2", [[900, ["#9b9a94", "#b7b6b0", "#8f8e88"], 6, 0.35]], 6);
+const concrete = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTex, roughness: 0.95 });
+const apron = new THREE.Mesh(new THREE.BoxGeometry(130, 0.3, 130), concrete);
+apron.position.y = GROUND_Y + 0.15; apron.receiveShadow = true; site.add(apron);
+// distant hills: one ring of low ridges, hazed by the fog
+{
+  const seg = 360, pos = [], idx = [], noise = a => 0.55 * Math.sin(3 * a + 1) + 0.3 * Math.sin(7 * a + 2.3) + 0.2 * Math.sin(17 * a + 0.4) + 0.12 * Math.sin(41 * a);
+  for (let i = 0; i <= seg; i++) {
+    const a = 2 * Math.PI * i / seg, r0 = 9000, r1 = 9600, hgt = 260 + 380 * (noise(a) + 1) / 2;
+    pos.push(r0 * Math.cos(a), GROUND_Y, r0 * Math.sin(a), r1 * Math.cos(a), GROUND_Y + hgt, r1 * Math.sin(a));
+    if (i < seg) { const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  site.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x55604c, side: THREE.DoubleSide })));
+}
+let siteDyn = new THREE.Group(); site.add(siteDyn);
+let root = new THREE.Group(); scene.add(root);
+const steel = new THREE.MeshStandardMaterial({ color: 0x59616c, roughness: 0.6, metalness: 0.5 });
+const charred = new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 1 });
+[concrete, steel, charred].forEach(m => { m.userData.keep = true; });
+
+// pad deck with a flame trench, launch mount and service tower, sized to the current vehicle
+function buildSite(R, Lb, H, ringR) {
+  const g = new THREE.Group(), box = (w, h, d, x, y, z, m = concrete) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); return b; };
+  const D = Math.max(20, R + 16), wT = Math.max(2 * ringR * 1.35, 6), deckH = -GROUND_Y - 0.3, yc = GROUND_Y + 0.3 + deckH / 2;
+  box(2 * D, deckH, D - wT / 2, 0, yc, -(D + wT / 2) / 2);                       // side slabs either side of the trench
+  box(2 * D, deckH, D - wT / 2, 0, yc, (D + wT / 2) / 2);
+  box(D - wT / 2, deckH, wT, -(D + wT / 2) / 2, yc, 0);                          // back slab; the trench opens to +x
+  box(D + wT / 2, 0.1, wT, (D - wT / 2) / 2, GROUND_Y + 0.36, 0, charred);       // scorched trench floor
+  const defl = box(wT * 1.1, 0.6, wT, 0.6 * wT, GROUND_Y + 1.4, 0, charred); defl.rotation.z = -0.62;   // flame deflector
+  // launch mount: a table with a hole for the engines, its top at the thrust-section base
+  const s = R + 2.2, sh = new THREE.Shape(); sh.moveTo(-s, -s); sh.lineTo(s, -s); sh.lineTo(s, s); sh.lineTo(-s, s); sh.lineTo(-s, -s);
+  const hole = new THREE.Path(); hole.absarc(0, 0, Math.max(R * 1.04, ringR * 1.1), 0, 2 * Math.PI, true); sh.holes.push(hole);
+  const top = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.1, bevelEnabled: false, curveSegments: 48 }), steel);
+  top.rotation.x = -Math.PI / 2; top.position.y = Lb - 1.1; top.castShadow = top.receiveShadow = true; g.add(top);
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) box(1.1, Math.max(0.1, Lb - 1.1), 1.1, x * (s - 0.8), (Lb - 1.1) / 2, z * (s - 0.8), steel);
+  // service tower: lattice of beams, merged into one mesh
+  const Ht = H * 1.06, w = 4.4, tx = -(R + 4.6), tz = -(R + 3.6), parts = [], beam = (x, y, z, sx, sy, sz, rz = 0, rx = 0) => {
+    const b = new THREE.BoxGeometry(sx, sy, sz); if (rz) b.rotateZ(rz); if (rx) b.rotateX(rx); b.translate(x, y, z); parts.push(b); };
+  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) beam(tx + x * w / 2, Ht / 2, tz + z * w / 2, 0.36, Ht, 0.36);
+  const dl = Math.hypot(w, 3.2), da = Math.atan2(3.2, w);
+  for (let y = 0; y < Ht - 0.5; y += 3.2) {
+    for (const z of [-1, 1]) { beam(tx, y + 3.2, tz + z * w / 2, w, 0.2, 0.2); beam(tx, y + 1.6, tz + z * w / 2, dl, 0.14, 0.14, (y / 3.2) % 2 ? da : -da); }
+    for (const x of [-1, 1]) { beam(tx + x * w / 2, y + 3.2, tz, 0.2, 0.2, w); beam(tx + x * w / 2, y + 1.6, tz, 0.14, 0.14, dl, 0, (y / 3.2) % 2 ? da : -da); }
+  }
+  const tower = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x7d4a3c, roughness: 0.75, metalness: 0.3 }));
+  tower.castShadow = tower.receiveShadow = true; g.add(tower);
+  // access arm to the upper stage, ending a little short of the skin
+  const armY = H * 0.78, ax = tx + w / 2, az = tz + w / 2, L = Math.hypot(ax, az) - R - 0.4, ang = Math.atan2(-az, -ax);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(L, 1.6, 1.4), steel); arm.position.set(ax + Math.cos(ang) * L / 2, armY, az + Math.sin(ang) * L / 2);
+  arm.rotation.y = -ang; arm.castShadow = true; g.add(arm);
+  return g;
+}
+
+// ------------------------------------------------------------------ HTML tags with leader lines (replace canvas sprites)
+const tagsEl = $("tags"), svg = tagsEl.querySelector("svg"), SVGNS = "http://www.w3.org/2000/svg";
+let tags = [];
+function clearTags() { tags.forEach(t => { t.el.remove(); t.line.remove(); t.dot.remove(); }); tags = []; }
+function addTag(obj, local, title, sub, color, radius = 0) {
+  const el = document.createElement("div"); el.className = "tag";
+  el.innerHTML = `<b>${color ? `<i style="background:${color}"></i>` : ""}${title}</b>${sub ? `<span>${sub}</span>` : ""}`;
+  tagsEl.appendChild(el);
+  const line = document.createElementNS(SVGNS, "line"), dot = document.createElementNS(SVGNS, "circle"); dot.setAttribute("r", "2.5");
+  svg.append(line, dot);
+  tags.push({ el, line, dot, obj, local: local.clone(), radius, h: 0 });
+}
+const _v = new THREE.Vector3(), _r = new THREE.Vector3();
+function layoutTags() {
+  const show = !S.launch && tags.length > 0;
+  tagsEl.style.display = show ? "" : "none"; if (!show) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  _r.setFromMatrixColumn(camera.matrixWorld, 0);
+  for (const t of tags) {
+    _v.copy(t.local); t.obj.localToWorld(_v); _v.addScaledVector(_r, t.radius); _v.project(camera);
+    t.vis = _v.z < 1 && _v.x > -1.1 && _v.x < 1.1 && _v.y > -1.1 && _v.y < 1.1;
+    t.sx = (_v.x * 0.5 + 0.5) * w; t.sy = (-_v.y * 0.5 + 0.5) * h;
+  }
+  const vis = tags.filter(t => t.vis).sort((a, b) => a.sy - b.sy);
+  let col = Math.max(...vis.map(t => t.sx)) + 36, bottom = -1e9;
+  for (const t of tags) if (!t.vis) { t.el.style.display = "none"; t.line.style.display = t.dot.style.display = "none"; }
+  for (const t of vis) {
+    t.el.style.display = ""; t.line.style.display = t.dot.style.display = "";
+    if (!t.h) { t.h = t.el.offsetHeight; t.w = t.el.offsetWidth; }
+    const x = Math.min(col, w - t.w - 10), y = Math.max(t.sy, bottom + t.h / 2 + 5); bottom = y + t.h / 2;
+    t.el.style.left = x + "px"; t.el.style.top = y + "px";
+    t.line.setAttribute("x1", t.sx); t.line.setAttribute("y1", t.sy); t.line.setAttribute("x2", x - 2); t.line.setAttribute("y2", y);
+    t.dot.setAttribute("cx", t.sx); t.dot.setAttribute("cy", t.sy);
+  }
+}
+function disposeTree(o) { o.traverse(n => { n.geometry?.dispose(); const m = n.material; if (m) [m].flat().forEach(x => { if (!x.userData.keep) { x.map?.dispose(); x.dispose(); } }); }); }
 
 // heat colour map for gas temperature (sequential, dark to light)
 const HEAT = ["#2a0b3a", "#6d1a4f", "#b8312f", "#e8701f", "#f8c040", "#fff6cf"].map(c => new THREE.Color(c));
@@ -88,6 +223,8 @@ function contour(eng, spec) {
 const lathe = (pts, seg = 64, phiStart = 0, phiLen = 2 * Math.PI) => new THREE.LatheGeometry(pts.map(([x, r]) => new THREE.Vector2(r, -x)), seg, phiStart, phiLen);
 const metal = new THREE.MeshStandardMaterial({ color: 0xb5651d, metalness: 0.85, roughness: 0.35, side: THREE.DoubleSide });
 const bellMetal = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
+const domeMat = new THREE.MeshStandardMaterial({ color: 0x55595f, metalness: 0.7, roughness: 0.5 });
+[metal, bellMetal, domeMat].forEach(m => { m.userData.keep = true; });
 
 function engineSolid(eng, spec) {
   const g = new THREE.Group(), c = contour(eng, spec);
@@ -96,19 +233,30 @@ function engineSolid(eng, spec) {
   g.add(new THREE.Mesh(lathe(wall.slice(0, iT + 1), 40), metal));
   g.add(new THREE.Mesh(lathe(wall.slice(iT), 48), bellMetal));
   // powerhead (turbopump / injector dome), schematic
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(c.Rc * 0.9, c.Rc * 1.05, c.Rc * 0.8, 24), new THREE.MeshStandardMaterial({ color: 0x55595f, metalness: 0.7, roughness: 0.5 }));
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(c.Rc * 0.9, c.Rc * 1.05, c.Rc * 0.8, 24), domeMat);
   dome.position.y = c.Rc * 0.4; g.add(dome);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.userData = c; return g;
 }
 
 // ------------------------------------------------------------------ plume (illustrative)
 const plumeMat = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  // premultiplied alpha, so the plume also reads against a bright sky (additive washes out there)
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   uniforms: { time: { value: 0 }, cExit: { value: new THREE.Color() }, diamonds: { value: 0 }, len: { value: 1 }, gain: { value: 1 } },
-  vertexShader: `varying float vS; varying vec3 vN; varying vec3 vV;
-    void main(){ vS = -position.y; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
-  fragmentShader: `uniform float time; uniform vec3 cExit; uniform float diamonds; uniform float len; uniform float gain; varying float vS; varying vec3 vN; varying vec3 vV;
-    void main(){ float s = clamp(vS/len,0.,1.); float rim = pow(abs(dot(vN,vV)), 1.4);
+  // logdepthbuf chunks: the renderer uses a logarithmic depth buffer, and without them the ground hides the plume
+  vertexShader: `#include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying float vS; varying vec3 vN; varying vec3 vV;
+    void main(){ vS = -position.y; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv;
+      #include <logdepthbuf_vertex>
+    }`,
+  fragmentShader: `#include <logdepthbuf_pars_fragment>
+    uniform float time; uniform vec3 cExit; uniform float diamonds; uniform float len; uniform float gain; varying float vS; varying vec3 vN; varying vec3 vV;
+    void main(){
+      #include <logdepthbuf_fragment>
+      float s = clamp(vS/len,0.,1.); float rim = pow(abs(dot(vN,vV)), 1.4);
       float flick = 0.85 + 0.15*sin(40.*s - time*30.);
       float dia = diamonds>0. ? 0.55 + 0.45*pow(abs(cos(3.14159*s*diamonds)), 6.) : 1.;
       float a = (1.-s)*(1.-s)*rim*flick*dia*gain;
@@ -137,6 +285,10 @@ function plume(c, pe, pa, Te, seg = 48) {
 }
 
 // ------------------------------------------------------------------ engine cutaway view
+function expansionState(pa, pe) {
+  const r = pa > 1 ? pe / pa : Infinity;
+  return { r, bad: r < 0.4, text: pa <= 1 ? "vacuum" : r < 0.4 ? "flow separation likely (pe < 0.4 pa, Summerfield)" : r < 0.95 ? "over-expanded" : r > 1.05 ? "under-expanded" : "near ideal expansion" };
+}
 function buildEngineView(which) {
   const d = S.d, eng = which === "upper" ? d.up : d.lo, spec = S[which], c = contour(eng, spec), g = new THREE.Group();
   // gas core coloured by equilibrium temperature at the local area ratio (half shown)
@@ -156,7 +308,7 @@ function buildEngineView(which) {
   for (let i = 0; i < n - 1; i++) { const a = base + 2 * i; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false })));
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false })));
   // wall: back half only, so the gas section stays visible
   const wall = c.pts.map(([x, r]) => [x, r * 1.03 + 0.01 * c.Rt]);
   const iT = c.pts.findIndex(([x]) => x >= c.xt + 0.3 * c.Rt);
@@ -164,36 +316,38 @@ function buildEngineView(which) {
   g.add(new THREE.Mesh(lathe(wall.slice(iT), 48, Math.PI / 2, Math.PI), bellMetal));
   // plume at the chosen altitude
   const pa = pressureAt(S.alt);
-  g.add(plume(c, eng.pe, pa, eng.perf.Te));
-  // labels
-  const h = 0.055 * c.L, put = (txt, x, r, colr) => { const L = sized(label(txt, colr, 34), h); L.position.set(r + 0.04 * c.L + h * L.userData.aspect / 2, -x, 0); g.add(L); };
-  put(`Chamber  ${fmt(eng.Tc)} K\n${fmt(spec.pc / 1e5, 0)} bar, Dc ${fmt(2 * c.Rc, 2)} m`, c.Lcyl * 0.5, c.Rc, "#ffe7a3");
-  put(`Throat  ${fmt(tb.throatT(spec.pair, spec.of, spec.pc))} K\nDt ${fmt(2 * c.Rt, 3)} m`, c.xt, c.Rt * 1.6, "#ffc27a");
-  put(`Exit  ${fmt(eng.perf.Te)} K, ${fmt(eng.pe / 1e3, 2)} kPa\nDe ${fmt(2 * c.Re, 2)} m, Ae/At ${fmt(spec.eps, 0)}`, c.xe, c.Re, "#f2a96b");
-  const pe_pa = pa > 1 ? eng.pe / pa : Infinity;
-  const state = pa <= 1 ? "vacuum" : pe_pa < 0.4 ? "flow separation likely (pe < 0.4 pa, Summerfield)" : pe_pa < 0.95 ? "over-expanded" : pe_pa > 1.05 ? "under-expanded" : "near ideal expansion";
-  const L = sized(label(`${S.alt > 0 ? fmt(S.alt / 1000, 1) + " km" : "sea level"}: pa ${fmt(pa / 1e3, 2)} kPa, ${state}`, pe_pa < 0.4 ? "#ff9b8a" : "#c9d1d9", 34), h);
-  L.position.set(0, 0.25 * c.L + c.Rc, 0); g.add(L);
+  const pm = plume(c, eng.pe, pa, eng.perf.Te); pm.material.blending = THREE.AdditiveBlending; g.add(pm);   // dark backdrop: additive glow shows the shock cells
+  // tags at the wall stations
+  const tag = (title, sub, x, r) => addTag(g, new THREE.Vector3(r * 1.03, -x, 0), title, sub, null);
+  tag(`Chamber ${fmt(eng.Tc)} K`, `${fmt(spec.pc / 1e5, 0)} bar, Dc ${fmt(2 * c.Rc, 2)} m`, c.Lcyl * 0.5, c.Rc);
+  tag(`Throat ${fmt(tb.throatT(spec.pair, spec.of, spec.pc))} K`, `Dt ${fmt(2 * c.Rt, 3)} m`, c.xt, c.Rt);
+  tag(`Exit ${fmt(eng.perf.Te)} K`, `${fmt(eng.pe / 1e3, 2)} kPa, De ${fmt(2 * c.Re, 2)} m, Ae/At ${fmt(spec.eps, 0)}`, c.xe, c.Re);
+  const st = expansionState(pa, eng.pe);
+  $("view-chip").textContent = `${S.alt > 0 ? fmt(S.alt / 1000, 1) + " km" : "Sea level"}: ambient ${fmt(pa / 1e3, 2)} kPa, ${st.text}`;
+  $("view-chip").classList.toggle("bad", st.bad);
   g.userData = { c, size: c.L };
   return g;
 }
 
 // ------------------------------------------------------------------ vehicle view
-function tankMesh(t, colr, xray) {
-  const r = t.sphere ? t.r : t.r, L = t.L_cyl, g = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color: colr, roughness: 0.5, metalness: 0.1, transparent: xray, opacity: xray ? 0.85 : 1 });
-  if (L > 0) { const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 48, 1, true), m); g.add(cyl); }
+const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+function tankMesh(t, colr) {
+  const r = t.r, L = t.L_cyl, g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: colr, roughness: 0.35, metalness: 0.35 });
+  if (L > 0) g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 48, 1, true), m));
   for (const s of [1, -1]) {
     const hs = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 16, 0, 2 * Math.PI, s > 0 ? 0 : Math.PI / 2, Math.PI / 2), m);
     hs.position.y = s * L / 2; g.add(hs);
   }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 function buildVehicle() {
-  const d = S.d, R = S.tanks.radius, g = new THREE.Group(), xray = S.xray;
-  const skinM = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.55, metalness: 0.1, transparent: xray, opacity: xray ? 0.16 : 1, side: THREE.DoubleSide, depthWrite: !xray });
+  const d = S.d, R = S.tanks.radius, g = new THREE.Group(), cut = S.xray ? [clipPlane] : null;
+  const skin = (color, rough = 0.45) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.08, side: THREE.DoubleSide, clippingPlanes: cut, clipShadows: true });
+  const white = skin(0xf0efea), dark = skin(0x1f2328, 0.6);
   const [f1, o1] = FLUID[S.booster.pair], [f2, o2] = FLUID[S.upper.pair];
-  const labels = [], Rs = R * 1.04;
+  const Rs = R * 1.04, shell = (r, h, y, m, parent = g) => { const s = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 72, 1, true), m); s.position.y = y; s.castShadow = s.receiveShadow = true; parent.add(s); return s; };
   let y = 0;
   // booster engines
   const eb = engineSolid(d.lo, S.booster), cb = eb.userData, Lb = cb.L + cb.Rc * 0.8, n = S.nBooster;
@@ -208,73 +362,89 @@ function buildVehicle() {
     const p = plume(e.userData, d.lo.pe, 101325, d.lo.perf.Te, 24); p.visible = false; e.add(p); plumes.push(p);
   });
   y = Lb;
-  const thrust = new THREE.Mesh(new THREE.CylinderGeometry(Rs, Rs, 1.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.7, side: THREE.DoubleSide }));
-  thrust.position.y = y + 0.6; g.add(thrust); y += 1.2;
-  const stack = (t, colr, name) => { const m = tankMesh(t, colr, xray); m.position.y = y + t.length / 2; g.add(m); labels.push([`${name}\n${fmt(t.length, 1)} m, ${fmt(t.mass, 0)} kg wall`, y + t.length / 2, colr]); y += t.length + 0.15 * R; };
+  shell(Rs, 1.6, y + 0.8, dark); y += 1.6;                                     // thrust section
+  const stack = (t, colr, title, m, parent) => {
+    const tm = tankMesh(t, colr); tm.position.y = y + t.length / 2; parent.add(tm);
+    addTag(parent, new THREE.Vector3(0, y + t.length / 2, 0), title, `${fmt(m / 1000, 1)} t, tank ${fmt(t.length, 1)} m, wall ${fmt(t.mass, 0)} kg`, colr, Rs);
+    y += t.length + 0.15 * R;
+  };
   const s1y0 = y;
-  stack(d.boosterTanks.fuel, PROP_COL[f1], `Stage 1 ${PROP_NAME[f1]}  ${fmt(d.boosterTanks.m_f / 1000, 1)} t`);
-  stack(d.boosterTanks.ox, PROP_COL[o1], `Stage 1 ${PROP_NAME[o1]}  ${fmt(d.boosterTanks.m_ox / 1000, 1)} t`);
-  const s1 = new THREE.Mesh(new THREE.CylinderGeometry(Rs, Rs, y - s1y0 + 1.2, 64, 1, true), skinM); s1.position.y = (s1y0 - 1.2 + y) / 2; g.add(s1);
+  stack(d.boosterTanks.fuel, PROP_COL[f1], `Stage 1 ${PROP_NAME[f1]}`, d.boosterTanks.m_f, g);
+  stack(d.boosterTanks.ox, PROP_COL[o1], `Stage 1 ${PROP_NAME[o1]}`, d.boosterTanks.m_ox, g);
+  shell(Rs, y - s1y0, (s1y0 + y) / 2, white);
+  shell(Rs * 1.004, 0.5, (s1y0 + y) / 2, dark);                              // inter-tank band
   // interstage with the upper-stage engine inside
   const eu = engineSolid(d.up, S.upper), cu = eu.userData, Lis = cu.L + cu.Rc * 0.8 + 0.6;
-  const inter = new THREE.Mesh(new THREE.CylinderGeometry(Rs, Rs, Lis, 64, 1, true), new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.6, transparent: xray, opacity: xray ? 0.35 : 1, side: THREE.DoubleSide, depthWrite: !xray }));
-  inter.position.y = y + Lis / 2; g.add(inter);
+  shell(Rs, Lis, y + Lis / 2, dark);
   const upper = new THREE.Group(); g.add(upper);
   eu.position.y = y + Lis - 0.3; upper.add(eu);
   const pu = plume(cu, d.up.pe, 0, d.up.perf.Te, 32); pu.visible = false; eu.add(pu);
   const sepY = y + Lis * 0.4; y += Lis;
-  const s2y0 = y, upStart = upper.children.length;
-  const ystack = (t, colr, name) => { const m = tankMesh(t, colr, xray); m.position.y = y + t.length / 2; upper.add(m); labels.push([`${name}\n${fmt(t.length, 1)} m, ${fmt(t.mass, 0)} kg wall`, y + t.length / 2, colr]); y += t.length + 0.15 * R; };
-  ystack(d.tanks.ox, PROP_COL[o2], `Stage 2 ${PROP_NAME[o2]}  ${fmt(d.tanks.m_ox / 1000, 1)} t`);
-  ystack(d.tanks.fuel, PROP_COL[f2], `Stage 2 ${PROP_NAME[f2]}  ${fmt(d.tanks.m_f / 1000, 1)} t`);
-  const s2 = new THREE.Mesh(new THREE.CylinderGeometry(Rs, Rs, y - s2y0, 64, 1, true), skinM); s2.position.y = (s2y0 + y) / 2; upper.add(s2);
+  const s2y0 = y;
+  stack(d.tanks.ox, PROP_COL[o2], `Stage 2 ${PROP_NAME[o2]}`, d.tanks.m_ox, upper);
+  stack(d.tanks.fuel, PROP_COL[f2], `Stage 2 ${PROP_NAME[f2]}`, d.tanks.m_f, upper);
+  shell(Rs, y - s2y0, (s2y0 + y) / 2, white, upper);
   // payload fairing (ogive), drawn to the stage diameter
   const fh = 3.2 * R, prof = [];
-  for (let k = 0; k <= 24; k++) { const s = k / 24; prof.push(new THREE.Vector2(Rs * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, s - 0.35) / 0.65, 2))) + 1e-3, s * fh)); }
-  const fair = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, transparent: xray, opacity: xray ? 0.25 : 1, depthWrite: !xray }));
-  fair.position.y = y; upper.add(fair);
-  const pl = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.55, R * 0.7, R * 1.1, 24), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
+  for (let k = 0; k <= 32; k++) { const s = k / 32; prof.push(new THREE.Vector2(Rs * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, s - 0.35) / 0.65, 2))) + 1e-3, s * fh)); }
+  const fair = new THREE.Mesh(new THREE.LatheGeometry(prof, 72), white); fair.position.y = y; fair.castShadow = true; upper.add(fair);
+  const pl = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.55, R * 0.7, R * 1.1, 32), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
   pl.position.y = y + R * 0.7; upper.add(pl);
-  labels.push([`Payload ${fmt(S.staging.payload / 1000, 1)} t`, y + R * 0.7, "#e8c766"]);
+  addTag(upper, new THREE.Vector3(0, y + R * 0.7, 0), `Payload ${fmt(S.staging.payload / 1000, 1)} t`, null, "#e8c766", Rs);
   y += fh;
-  const H = y;
-  for (const [t, yy, colr] of labels) { const L = sized(label(t, colr, 30), 0.034 * H); L.position.set(R + 0.6 + 0.017 * H * L.userData.aspect, yy, 0); g.add(L); }
-  const tot = sized(label(`Height ${fmt(H, 1)} m, diameter ${fmt(2 * R, 1)} m\nLift-off mass ${fmt(d.staging.m0 / 1000, 1)} t`, "#e6edf3", 32), 0.04 * H);
-  tot.position.set(-(R + 0.6 + 0.02 * H * tot.userData.aspect), H * 0.55, 0); g.add(tot);
-  g.userData = { H, plumes, upper, upperPlume: pu, sepY, fits, size: H };
+  g.userData = { H: y, Lb, R, ringR: rr + cb.Re, plumes, upper, upperPlume: pu, sepY, fits, size: y };
   return g;
 }
 
 // ------------------------------------------------------------------ rebuild
 function rebuild() {
   try { S.d = design(tb, S); S.err = null; } catch (e) { S.err = e.message; }
-  scene.remove(root); disposeTree(root); root = new THREE.Group(); scene.add(root);
+  scene.remove(root); disposeTree(root); clearTags(); root = new THREE.Group(); scene.add(root); root.position.set(0, 0, 0);
+  const veh = S.view === "vehicle";
   if (!S.err) {
-    const obj = S.view === "vehicle" ? buildVehicle() : buildEngineView(S.view);
+    const obj = veh ? buildVehicle() : buildEngineView(S.view);
     root.add(obj); root.userData = obj.userData;
+    if (veh) {
+      const u = obj.userData;
+      site.remove(siteDyn); disposeTree(siteDyn); siteDyn = buildSite(u.R, u.Lb, u.H, u.ringR); site.add(siteDyn);
+      const sc = sun.shadow.camera, e = Math.max(u.H * 0.7, 30);
+      sun.target.position.set(0, u.H * 0.45, 0); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, u.H * 3 + 60);
+      sc.left = sc.bottom = -e; sc.right = sc.top = e; sc.near = 1; sc.far = u.H * 6 + 200; sc.updateProjectionMatrix();
+    }
     if (S.framedFor !== S.view) frame();
   }
-  ground.visible = pad.visible = S.view === "vehicle";
+  site.visible = sky.visible = veh; sun.castShadow = veh;
+  scene.fog = veh ? sceneFog : null; scene.background = veh ? null : STUDIO;
+  $("view-chip").classList.toggle("show", !veh && !S.err);
   updatePanel();
 }
+const sceneFog = scene.fog;
 function frame() {
   const sz = root.userData.size || 10;
-  if (S.view === "vehicle") { controls.target.set(0, sz * 0.5, 0); camera.position.set(sz * 0.75, sz * 0.62, sz * 1.35); }
+  if (S.view === "vehicle") { controls.target.set(0, sz * 0.47, 0); camera.position.set(sz * 0.95, sz * 0.22, sz * 1.8); }
   else { controls.target.set(sz * 0.3, -sz * 0.75, 0); camera.position.set(sz * 0.75, -sz * 0.45, sz * 2.4); }
   controls.update(); S.framedFor = S.view;
+}
+function setSpace(f) {
+  skyMat.uniforms.space.value = f; stars.material.opacity = Math.min(1, f * 1.4);
+  sceneFog.color.copy(HORIZON).lerp(SPACE_FOG, f); hemi.intensity = 1.15 * (1 - 0.75 * f);
 }
 
 // ------------------------------------------------------------------ vertical launch (illustration)
 // 1-D vertical rise with thrust from the sized engines at the local ambient pressure, constant
 // mass flow, gravity 9.81 m/s^2, no drag, no pitch-over. Shows burn times and staging, not a trajectory.
+const mmss = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 function startLaunch() {
   if (S.view !== "vehicle") { S.view = "vehicle"; setView(); }
   S.dirty = false; rebuild();
   if (S.err) return;
   const d = S.d, st = d.staging.stages;
-  S.launch = { t: 0, h: 0, v: 0, m: d.staging.m0, phase: 1, mp1: st[0].m_prop, mp2: st[1].m_prop, sepAt: null };
+  S.launch = { t: 0, h: 0, v: 0, m: d.staging.m0, phase: 1, mp1: st[0].m_prop, mp2: st[1].m_prop, sepAt: null, trace: [[0, 0]], events: [[0, "Lift-off"]],
+    tEnd: st[0].m_prop / (S.nBooster * d.lo.sizing.mdot) + st[1].m_prop / d.up.sizing.mdot };
   root.userData.plumes.forEach(p => p.visible = true);
   S.launch.camOff = camera.position.clone().sub(controls.target);
+  $("fd").classList.add("flying"); $("launch").disabled = true;
+  setCut(false);                                 // the launch is shown with the skin on
 }
 function stepLaunch(dt) {
   const L = S.launch, d = S.d; if (!L) return;
@@ -282,31 +452,61 @@ function stepLaunch(dt) {
   for (let i = 0; i < sub; i++) {
     const pa = pressureAt(Math.max(0, L.h));
     let F = 0, md = 0;
-    if (L.phase === 1) { md = S.nBooster * d.lo.sizing.mdot; F = S.nBooster * d.lo.sizing.mdot * G0 * Math.max(0, d.lo.ispAt(pa)); if (L.mp1 <= 0) { L.phase = 2; L.m -= d.staging.stages[0].m_struct; L.sepAt = L.h; L.tSep = L.t; } }
-    else if (L.phase === 2) { md = d.up.sizing.mdot; F = d.up.sizing.mdot * G0 * Math.max(0, d.up.ispAt(pa)); if (L.mp2 <= 0) { L.phase = 3; } }
+    if (L.phase === 1) { md = S.nBooster * d.lo.sizing.mdot; F = S.nBooster * d.lo.sizing.mdot * G0 * Math.max(0, d.lo.ispAt(pa)); if (L.mp1 <= 0) { L.phase = 2; L.m -= d.staging.stages[0].m_struct; L.sepAt = L.h; L.tSep = L.t; L.events.push([L.t, `Staging at ${fmt(L.h / 1000, 1)} km`]); } }
+    else if (L.phase === 2) { md = d.up.sizing.mdot; F = d.up.sizing.mdot * G0 * Math.max(0, d.up.ispAt(pa)); if (L.mp2 <= 0) { L.phase = 3; L.events.push([L.t, `Stage 2 burnout, ${fmt(L.v, 0)} m/s`]); } }
     if (L.phase === 1) L.mp1 -= md * h; else if (L.phase === 2) L.mp2 -= md * h;
     if (L.phase < 3) L.m -= md * h;
     const a = (L.phase < 3 ? F : 0) / L.m - 9.80665;
     if (L.h <= 0 && a < 0 && L.v <= 0) { L.v = 0; } else { L.v += a * h; L.h = Math.max(0, L.h + L.v * h); }
     L.t += h; L.a = a; L.F = F;
   }
+  if (L.t - L.trace[L.trace.length - 1][0] > 0.5) L.trace.push([L.t, L.h]);
   const u = root.userData;
   u.plumes.forEach(p => p.visible = L.phase === 1);
   u.upperPlume.visible = L.phase === 2;
   if (L.phase === 1) root.position.y = L.h;
   else {
     if (!L.drop) { L.drop = { h: L.h, v: L.v }; }
-    L.drop.v -= 9.80665 * dt; L.drop.h += L.drop.v * dt;         // spent stage falls (no drag)
+    L.drop.v -= 9.80665 * dt; L.drop.h = Math.max(0, L.drop.h + L.drop.v * dt);         // spent stage falls (no drag)
     root.position.y = L.drop.h;
     u.upper.position.y = L.h - L.drop.h;
   }
-  const focus = L.h;
-  controls.target.y = focus + u.H * 0.5; camera.position.copy(controls.target).add(L.camOff);
-  const thin = Math.min(1, L.h / 60000);
-  scene.background = SKY.clone().lerp(SPACE, thin);
-  $("launchOut").innerHTML = `t = ${fmt(L.t, 0)} s &middot; altitude ${fmt(L.h / 1000, 1)} km &middot; speed ${fmt(L.v, 0)} m/s &middot; acceleration ${fmt((L.a + 9.80665) / 9.80665, 2)} g<br>` +
-    (L.phase === 1 ? `Stage 1 burning: ${fmt(L.mp1 / 1000, 1)} t propellant left` : L.phase === 2 ? `Staged at ${fmt(L.tSep, 0)} s, ${fmt(L.sepAt / 1000, 1)} km. Stage 2: ${fmt(L.mp2 / 1000, 1)} t left` : "Stage 2 burnout (coasting)");
+  glow.position.set(0, Math.max(1, L.phase === 1 ? L.h : 0), 0); glow.intensity = L.phase === 1 ? 2500 * Math.max(0, 1 - L.h / 400) : 0;
+  controls.target.y = L.h + u.H * 0.3; camera.position.copy(controls.target).add(L.camOff);   // vehicle high in frame, plume clear of the flight display
+  setSpace(Math.min(1, L.h / 70000)); sceneFog.near = 500 + L.h; sceneFog.far = 11000 + 4 * L.h;
+  const st = d.staging.stages;
+  $("tele").innerHTML = [["T+", mmss(L.t), ""], ["Altitude", fmt(L.h / 1000, 1), "km"], ["Speed", fmt(L.v, 0), "m/s"],
+    ["Acceleration", fmt((L.a + 9.80665) / 9.80665, 2), "g"], ["Thrust", fmt(L.F / 1e3, 0), "kN"], ["Mass", fmt(L.m / 1000, 1), "t"]]
+    .map(([k, v, un]) => `<div><small>${k}</small><b>${v}<em>${un}</em></b></div>`).join("");
+  $("bar1").style.transform = `scaleX(${Math.max(0, L.mp1 / st[0].m_prop)})`;
+  $("bar2").style.transform = `scaleX(${Math.max(0, L.mp2 / st[1].m_prop)})`;
+  $("events").innerHTML = L.events.map(([t, e], i) => `<div class="${i === L.events.length - 1 ? "now" : ""}">T+${mmss(t)}  ${e}</div>`).join("") +
+    (L.phase < 3 ? `<div class="now">T+${mmss(L.t)}  ${L.phase === 1 ? "Stage 1" : "Stage 2"} burning</div>` : "");
+  drawPlot(L);
 }
+// altitude against time; one series, so the title names it
+function drawPlot(L) {
+  const cv = $("plot"), g = cv.getContext("2d"), W = cv.width, H = cv.height, k = W / 220, pl = 34 * k, pb = 18 * k, pt = 16 * k, pr = 6 * k;
+  const tMax = Math.max(L.tEnd * 1.08, L.t), hMax = Math.max(10000, ...L.trace.map(p => p[1]), L.h) * 1.1;
+  g.clearRect(0, 0, W, H); g.textAlign = "left";
+  g.font = `${10.5 * k}px system-ui, Segoe UI, sans-serif`; g.fillStyle = "#9fb3c8"; g.textBaseline = "top";
+  g.fillText("ALTITUDE, KM", 0, 0);
+  g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = k;
+  g.beginPath(); g.moveTo(pl, pt); g.lineTo(pl, H - pb); g.lineTo(W - pr, H - pb); g.stroke();
+  g.textAlign = "right"; g.textBaseline = "middle";
+  g.fillText(fmt(hMax / 1000, 0), pl - 4 * k, pt); g.fillText("0", pl - 4 * k, H - pb);
+  g.textAlign = "center"; g.textBaseline = "top"; g.fillText(`${fmt(tMax, 0)} s`, W - pr - 14 * k, H - pb + 3 * k);
+  const X = t => pl + (W - pl - pr) * t / tMax, Y = hh => H - pb - (H - pb - pt) * hh / hMax;
+  if (L.tSep !== undefined) { g.setLineDash([3 * k, 3 * k]); g.beginPath(); g.moveTo(X(L.tSep), pt); g.lineTo(X(L.tSep), H - pb); g.stroke(); g.setLineDash([]); }
+  g.strokeStyle = "#ffd84d"; g.lineWidth = 2 * k; g.lineJoin = "round"; g.beginPath();
+  L.trace.forEach(([t, hh], i) => i ? g.lineTo(X(t), Y(hh)) : g.moveTo(X(t), Y(hh))); g.lineTo(X(L.t), Y(L.h)); g.stroke();
+  g.fillStyle = "#ffd84d"; g.beginPath(); g.arc(X(L.t), Y(L.h), 3.5 * k, 0, 7); g.fill();
+}
+function resetLaunch() {
+  S.launch = null; S.dirty = true; S.framedFor = null; setSpace(0); glow.intensity = 0; sceneFog.near = 500; sceneFog.far = 11000;
+  $("fd").classList.remove("flying"); $("launch").disabled = false;
+}
+function setCut(on) { root.traverse(o => { if (o.material?.clipShadows) { o.material.clippingPlanes = on ? [clipPlane] : null; o.material.needsUpdate = true; } }); }
 
 // ------------------------------------------------------------------ panel
 const RANGE = p => { const o = tb.T.perf[p].of; return [o[0], o[o.length - 1]]; };
@@ -359,28 +559,61 @@ for (const w of ["upper", "booster"]) {
 }
 $("cycleSel").value = S.staging.upper_cycle;
 $("cycleSel").addEventListener("change", e => { S.staging.upper_cycle = e.target.value; S.dirty = true; });
-const setView = () => { document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === S.view)); $("altRow").hidden = S.view === "vehicle"; S.launch = null; S.dirty = true; S.framedFor = null; scene.background = S.view === "vehicle" ? SKY.clone() : DARKBG.clone(); $("launchOut").textContent = ""; };
-document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => { S.view = b.dataset.view; setView(); }));
+function setView() {
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
+  $("altRow").hidden = S.view === "vehicle"; $("xrayRow").hidden = S.view !== "vehicle";
+  if (S.launch) resetLaunch();
+  S.dirty = true; S.framedFor = null;
+}
+const setViewTo = v => { S.view = v; setView(); };
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setViewTo(b.dataset.view)));
 $("alt").addEventListener("input", e => { S.alt = +e.target.value * 1000; $("altV").textContent = fmt(+e.target.value, 0) + " km"; S.dirty = true; });
-$("xray").addEventListener("change", e => { S.xray = e.target.checked; S.dirty = true; });
+$("xray").addEventListener("change", e => { S.xray = e.target.checked; if (!S.launch) setCut(S.xray); });
 $("launch").addEventListener("click", startLaunch);
-$("resetLaunch").addEventListener("click", () => { S.launch = null; S.dirty = true; scene.background = SKY.clone(); $("launchOut").textContent = ""; S.framedFor = null; });
+$("resetLaunch").addEventListener("click", resetLaunch);
 $("resetAll").addEventListener("click", () => {
   Object.assign(S.upper, C.upper_engine, { pair: pairOf(C.upper_engine) }); Object.assign(S.booster, C.booster_engine, { pair: pairOf(C.booster_engine) });
   Object.assign(S.cycle, C.cycle); Object.assign(S.staging, C.staging, { eps_struct: [...C.staging.eps_struct] }); Object.assign(S.tanks, C.tanks); S.nBooster = 1;
   $("upperPair").value = S.upper.pair; $("boosterPair").value = S.booster.pair; $("cycleSel").value = S.staging.upper_cycle;
   inputs.forEach(s => s()); S.dirty = true;
 });
-$("collapse").addEventListener("click", () => { document.body.classList.toggle("collapsed"); resize(); });
-$("hide").addEventListener("click", () => { document.body.classList.add("collapsed"); resize(); });
-if (innerWidth < 900) document.body.classList.add("collapsed");
+const togglePanel = () => { $("panel").classList.toggle("collapsed"); resize(); };
+$("panelToggle").addEventListener("click", togglePanel);
+const help = open => $("help").classList.toggle("open", open ?? !$("help").classList.contains("open"));
+$("helpBtn").addEventListener("click", () => help(true));
+$("help").addEventListener("click", e => { if (e.target.id === "help") help(false); });
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
+  const k = e.key.toLowerCase();
+  if (k === "escape") help(false);
+  else if (k === "h") help();
+  else if (k === "1" || k === "2" || k === "3") setViewTo(["vehicle", "upper", "booster"][+k - 1]);
+  else if (k === "x" && S.view === "vehicle") { $("xray").checked = !$("xray").checked; $("xray").dispatchEvent(new Event("change")); }
+  else if (k === "l" && !S.launch) startLaunch();
+  else if (k === "r") resetLaunch();
+  else if (k === "p") togglePanel();
+});
+if (innerWidth < 900) $("panel").classList.add("collapsed");
 
+const ICON = {
+  ok: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  warn: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.8l5.6 10H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 5.6v3M7 10.4v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+};
 function updatePanel() {
-  if (S.err) { $("out").innerHTML = ""; $("warn").className = "badge warn"; $("warn").textContent = "No solution: " + S.err; return; }
+  if (S.err) { $("out").innerHTML = ""; $("key").innerHTML = ""; $("pre").innerHTML = ""; $("warn").className = "badge warn"; $("warn").innerHTML = ICON.warn + "<div>No solution: " + S.err + "</div>"; return; }
   const d = S.d, u = d.up, b = d.lo, gg = d.cycle.gg, sc = d.cycle.sc, st = d.staging, pa = pressureAt(S.alt);
   const eng = S.view === "booster" ? b : u, F = x => x.sizing.mdot * G0;
+  const s1 = st.stages[0], s2 = st.stages[1], tw = S.nBooster * F(b) * b.Isp_SL / (st.m0 * G0);
+  if (root.userData.H) S.lastH = root.userData.H;
+  const H = S.lastH;
+  const cell = ([k, v, un]) => `<div><small>${k}</small><b>${v}<em>${un}</em></b></div>`;
+  $("key").innerHTML = [["Lift-off mass", fmt(st.m0 / 1000, 1), "t"], ["Payload fraction", fmt(S.staging.payload / st.m0 * 100, 2), "%"],
+    ["Lift-off T/W", fmt(tw, 2), ""], ["Height × dia.", H ? fmt(H, 1) + " × " + fmt(2 * S.tanks.radius, 1) : fmt(2 * S.tanks.radius, 1), "m"],
+    ["Isp upper, vac", fmt(u.Isp_vac, 1), "s"], ["Isp stage 1, SL", fmt(b.Isp_SL, 1), "s"]].map(cell).join("");
+  $("pre").innerHTML = [["Lift-off mass", fmt(st.m0 / 1000, 1), "t"], ["Thrust / weight", fmt(tw, 2), ""],
+    ["Burn, stage 1 + 2", fmt(s1.m_prop / (S.nBooster * b.sizing.mdot)) + " + " + fmt(s2.m_prop / u.sizing.mdot), "s"]].map(cell).join("");
   const rows = [
-    ["", "<b>Upper</b>", "<b>Stage 1</b>"],
+    ["", "Upper", "Stage 1"],
     ["Chamber temperature", fmt(u.Tc) + " K", fmt(b.Tc) + " K"],
     ["c* (delivered)", fmt(u.cstar) + " m/s", fmt(b.cstar) + " m/s"],
     ["Isp vacuum", fmt(u.Isp_vac, 1) + " s", fmt(b.Isp_vac, 1) + " s"],
@@ -396,7 +629,6 @@ function updatePanel() {
     ["Pump power", fmt(gg.P_pumps / 1e6, 2) + " MW"], ["Effective Isp (GG)", fmt(gg.Isp_eff, 1) + " s"],
     ["Staged comb.: turbine PR", sc ? fmt(sc.PR, 3) : "no balance"], ["Preburner pressure", sc ? fmt(sc.p_preburner / 1e5, 0) + " bar" : "--"],
   ].map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
-  const s1 = st.stages[0], s2 = st.stages[1], tw = S.nBooster * F(b) * b.Isp_SL / (st.m0 * G0);
   $("mis").innerHTML = [
     ["Lift-off mass", fmt(st.m0 / 1000, 1) + " t"], ["Payload fraction", fmt(S.staging.payload / st.m0 * 100, 2) + " %"],
     ["Delta-v split", fmt(st.dv[0]) + " / " + fmt(st.dv[1]) + " m/s"], ["Isp used (stage 1 / 2)", fmt(st.Isp[0], 1) + " / " + fmt(st.Isp[1], 1) + " s"],
@@ -411,7 +643,7 @@ function updatePanel() {
   if (b.pe < 0.4 * 101325) warns.push("Stage-1 nozzle separates at sea level (pe < 0.4 pa, Summerfield): lower its area ratio.");
   if (!sc) warns.push("Staged combustion: no turbine power balance for pressure ratio 1-20 with these inputs.");
   $("warn").className = "badge " + (warns.length ? "warn" : "ok");
-  $("warn").innerHTML = warns.length ? "&#9888; " + warns.join("<br>&#9888; ") : "&#10003; Lift-off T/W, engine fit and stage-1 sea-level expansion are all reasonable.";
+  $("warn").innerHTML = (warns.length ? ICON.warn : ICON.ok) + `<div>${warns.length ? warns.join("<br>") : "Lift-off T/W, engine fit and stage-1 sea-level expansion are all reasonable."}</div>`;
   if (S.view !== "vehicle") {
     const isp = eng.ispAt(pa);
     $("altOut").innerHTML = `At ${S.alt > 0 ? fmt(S.alt / 1000, 1) + " km" : "sea level"}: Isp ${fmt(isp, 1)} s, thrust ${fmt(eng.sizing.mdot * G0 * isp / 1e3, 0)} kN, pe/pa ${pa > 1 ? fmt(eng.pe / pa, 2) : "&infin;"}`;
@@ -422,12 +654,15 @@ function updatePanel() {
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  const off = document.body.classList.contains("collapsed") || w < 900 ? 0 : 180;
+  // keep the launcher clear of the panel (wide screens) or of its tags (phones)
+  const off = w < 600 ? -0.2 * w : $("panel").classList.contains("collapsed") || w < 900 ? 0 : 166;
   if (off) camera.setViewOffset(w, h, -off, 0, w, h); else camera.clearViewOffset();
+  document.body.classList.toggle("pp", off > 0 && w >= 900);
   camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
 let last = performance.now();
+const _cd = new THREE.Vector3();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (S.dirty && !S.launch) { S.dirty = false; rebuild(); }
@@ -436,14 +671,18 @@ function loop(now) {
   if (pending !== S.pendingShown) {
     S.pendingShown = pending;
     document.querySelectorAll(".pending").forEach(e => e.hidden = !pending);
-    $("out").classList.toggle("stale", pending);
+    $("out").classList.toggle("stale", pending); $("key").classList.toggle("stale", pending);
   }
   if (S.launch) stepLaunch(dt * 4);
   root.traverse(o => { if (o.userData.isPlume) o.material.uniforms.time.value = now / 1000; });
   controls.update();
+  // cutaway: remove the half of the skin facing the camera
+  _cd.subVectors(camera.position, controls.target).setY(0).normalize();
+  clipPlane.normal.set(-_cd.x, 0, -_cd.z);
+  sky.position.copy(camera.position); stars.position.copy(camera.position);
   renderer.render(scene, camera);
+  layoutTags();
   requestAnimationFrame(loop);
 }
-scene.background = SKY.clone();
 setView(); resize(); requestAnimationFrame(loop);
 window.__app = { S, tb };

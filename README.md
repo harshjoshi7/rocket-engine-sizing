@@ -19,7 +19,11 @@ three views update live:
 - the two-stage vehicle, drawn to scale with its tanks;
 - a cut-away of either thrust chamber, coloured by equilibrium gas temperature, with the
   plume at any altitude;
-- a vertical launch, flown with the sized engines.
+- a vertical launch, flown with the sized engines, with a flight display (mission clock,
+  altitude, speed, acceleration, thrust, mass, propellant left, staging events and an
+  altitude-time plot).
+
+Press `H` in the explorer for the keyboard controls (`1`-`3` views, `X` cutaway, `L` launch).
 
 ![Explorer: the study vehicle, to scale](results/explorer_vehicle.png)
 
@@ -175,6 +179,8 @@ What the explorer adds, and what is drawn only:
   Cantera fluid.
 - **Stage-1 engine count** multiplies the per-engine thrust for lift-off T/W. The staging
   itself is unchanged.
+- **Launch site** (pad, flame trench, launch mount, service tower, terrain and sky) is
+  scenery scaled to the vehicle. Nothing is computed from it.
 - **Launch** is a 1-D vertical rise with the sized engines' thrust at the local ambient
   pressure and constant mass flow. There is no drag and no pitch-over, so it shows burn
   times and staging, not an orbit.
