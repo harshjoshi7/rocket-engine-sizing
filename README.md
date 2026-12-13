@@ -183,7 +183,14 @@ What the explorer adds, and what is drawn only:
   scenery scaled to the vehicle. Nothing is computed from it.
 - **Launch** is a 1-D vertical rise with the sized engines' thrust at the local ambient
   pressure and constant mass flow. There is no drag and no pitch-over, so it shows burn
-  times and staging, not an orbit.
+  times and staging, not an orbit. The flight uses a frozen copy of the design taken at
+  launch (`web/js/launch.js`) and a fixed 5 ms integration step, so it does not depend on
+  the frame rate. Panel edits made during a flight are applied only after Reset. Gravity
+  is constant, and a stage whose thrust is below its weight falls back to the pad.
+- **No solution.** When the inputs have no staging solution, every derived panel is
+  cleared and Launch is disabled until the inputs are valid again. Infeasible inputs
+  include Δv above the structural limit Σ c·ln(1/ε) and a stage-1 engine whose 1-D
+  sea-level Isp is negative.
 
 ## Assumptions and limitations
 
@@ -210,7 +217,8 @@ rocketsizing/
   __main__.py        command-line interface
 tools/make_tables.py equilibrium tables for the browser explorer
 web/                 interactive 3D explorer (Three.js): index.html, js/rocket.js (port), js/app.js
-tests/js/            browser port vs exact Python (check_port.mjs, reference.json)
+tests/js/            browser port vs exact Python (check_port.mjs, reference.json);
+                     launch snapshot, mass balance, step convergence, infeasible inputs (check_launch.mjs)
 configs/             design inputs
 results/             generated validation report, design report, plots
 tests/               pytest wrapper around the validation cases

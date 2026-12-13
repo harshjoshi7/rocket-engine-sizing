@@ -187,13 +187,26 @@ def optimal_staging(payload, dv_total, Isp, eps_struct):
     """Minimum lift-off mass split of dv_total over N stages (Lagrange multiplier method).
     For stage i with c_i = Isp_i g0: optimum mass ratio n_i = (eta c_i - 1)/(eta c_i eps_i),
     with eta found from sum c_i ln n_i = dv_total."""
-    c = np.array(Isp) * G0
-    e = np.array(eps_struct)
+    c = np.array(Isp, dtype=float) * G0
+    e = np.array(eps_struct, dtype=float)
+    if not (np.all(np.isfinite(c)) and np.all(c > 0)):
+        raise ValueError(f"every stage needs a positive effective Isp (got {', '.join(f'{x:.1f}' for x in Isp)} s)")
+    if not (np.all(np.isfinite(e)) and np.all((e > 0) & (e < 1))):
+        raise ValueError("structural coefficients must lie strictly between 0 and 1")
+    if not (np.isfinite(dv_total) and dv_total > 0):
+        raise ValueError("total delta-v must be a positive number")
 
     def resid(eta):
         n = (eta * c - 1) / (eta * c * e)
         return np.sum(c * np.log(n)) - dv_total
     lo = 1.0 / np.min(c * (1 - e)) * (1 + 1e-12)        # every n_i must exceed 1
+    if not resid(1e3) > 0:                              # eta -> inf gives n_i -> 1/eps_i
+        dv_max = float(np.sum(c * np.log(1 / e)))
+        raise ValueError(f"delta-v not achievable with these stages: {dv_total:.0f} m/s requested, "
+                         f"at most {dv_max:.0f} m/s possible with these Isp and structural coefficients")
+    if not resid(lo) < 0:
+        raise ValueError(f"delta-v of {dv_total:.0f} m/s is too small for an optimal split over "
+                         f"{len(c)} stages with these Isp values")
     eta = brentq(resid, lo, 1e3, xtol=1e-16, rtol=1e-15)
     n = (eta * c - 1) / (eta * c * e)
     dv = c * np.log(n)

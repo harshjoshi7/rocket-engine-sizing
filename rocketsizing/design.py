@@ -33,6 +33,17 @@ def engine_point(e):
     return out
 
 
+def check_booster_sea_level(lo):
+    """The stage-1 engine must give positive thrust at lift-off. With a very low exit pressure
+    the 1-D relation Isp = Isp_vac - pa*Ae/mdot goes negative; a real nozzle would separate,
+    which this model does not represent, so such a design is rejected rather than averaged."""
+    if not lo["Isp_SL"] > 0:
+        raise ValueError(
+            f"stage-1 engine: the 1-D model gives a sea-level Isp of {lo['Isp_SL']:.0f} s because its exit "
+            f"pressure ({lo['pe'] / 1e3:.1f} kPa) is far below sea-level ambient (101.3 kPa); "
+            "lower the stage-1 area ratio or raise its chamber pressure")
+
+
 def run(cfg_path, outdir="results"):
     cfg = json.load(open(cfg_path))
     name = os.path.splitext(os.path.basename(cfg_path))[0]
@@ -79,6 +90,7 @@ def run(cfg_path, outdir="results"):
 
     # 4. two-stage mass budget (optimal staging) and upper-stage tanks
     st = cfg["staging"]
+    check_booster_sea_level(lo)
     Isp1 = 0.5 * (lo["Isp_SL"] + lo["Isp_vac"])           # crude trajectory average (assumption)
     Isp2 = ggr["Isp_eff"] if st.get("upper_cycle", "gg") == "gg" else up["Isp_vac"]
     opt = optimal_staging(st["payload"], st["dv_total"], [Isp1, Isp2], st["eps_struct"])
