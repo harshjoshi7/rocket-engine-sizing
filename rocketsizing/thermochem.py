@@ -252,6 +252,24 @@ def combustion_gas(fuel, oxidiser, of, p):
                 of=of, gas=g)
 
 
+# Fuel-rich LOX/RP-1 gas-generator products: O/F, turbine inlet temperature [deg F], cp [Btu/(lb degF)], k.
+# Huzel & Huang, "Design of Liquid Propellant Rocket Engines", NASA SP-125 (1967), Table 6-4. Published values are
+# used because equilibrium chemistry does not describe very fuel-rich kerosene (unburnt fuel fragments, soot).
+# The first row (1100 F) is left out: its mixture ratio is not legible in the scanned report.
+RP1_GG = [(0.320, 1150, 0.639, 1.100), (0.337, 1200, 0.643, 1.106), (0.354, 1250, 0.646, 1.111), (0.372, 1300, 0.648, 1.115),
+          (0.390, 1350, 0.651, 1.119), (0.408, 1400, 0.653, 1.124), (0.425, 1450, 0.655, 1.128), (0.443, 1500, 0.657, 1.132),
+          (0.460, 1550, 0.659, 1.137), (0.478, 1600, 0.660, 1.140), (0.497, 1650, 0.661, 1.144), (0.516, 1700, 0.662, 1.148)]
+
+
+def kerosene_gg_gas(of):
+    """LOX/RP-1 gas-generator gas at mixture ratio of (T [K], cp [J/kgK], k), linear between table rows."""
+    x = [r[0] for r in RP1_GG]
+    if not x[0] <= of <= x[-1]:
+        raise ValueError(f"LOX/RP-1 gas-generator O/F must be between {x[0]:.2f} and {x[-1]:.2f} (table range), got {of}")
+    T, cp, k = (float(np.interp(of, x, [r[j] for r in RP1_GG])) for j in (1, 2, 3))
+    return dict(T=(T + 459.67) / 1.8, cp=cp * 4186.8, k=k, of=of)
+
+
 # ------------------------------------------------------------------ liquid propellants
 _FLUIDS = {"O2(L)": "Oxygen", "CH4(L)": "Methane", "H2(L)": "Hydrogen"}
 

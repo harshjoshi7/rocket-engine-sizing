@@ -4,9 +4,25 @@ import json
 import os
 import numpy as np
 
-from .thermochem import RocketCase, combustion_gas, saturated_liquid, _FLUIDS
+from .thermochem import RocketCase, combustion_gas, kerosene_gg_gas, saturated_liquid, _FLUIDS
 from .sizing import (size_chamber, CycleInputs, gas_generator_cycle, staged_combustion_cycle, tank,
                      optimal_staging, G0)
+
+
+RP1_DENSITY = 810.0      # kg/m^3, assumed (RP-1 is not a Cantera fluid)
+
+
+def booster_gas_generator(e, lo, cy):
+    """Gas-generator cycle of one stage-1 engine, with the turbopump assumptions of the upper stage."""
+    dens = [saturated_liquid(e[k], cy[p])["rho"] if e[k] in _FLUIDS else RP1_DENSITY
+            for k, p in (("fuel", "p_tank_f"), ("oxidiser", "p_tank_o"))]
+    ci = CycleInputs(pc=e["pc"], mdot=lo["sizing"]["mdot"], of=e["of"], rho_f=dens[0], rho_o=dens[1],
+                     p_tank_f=cy["p_tank_f"], p_tank_o=cy["p_tank_o"], dp_inj_frac=cy["dp_inj_frac"],
+                     dp_cool_frac=cy["dp_cool_frac"], eta_pump=cy["eta_pump"], eta_turb=cy["eta_turb"],
+                     fuel=e["fuel"], oxidiser=e["oxidiser"])
+    gas = kerosene_gg_gas(cy["rp1_gg_of"]) if e["fuel"] == "RP-1" else \
+        combustion_gas(e["fuel"], e["oxidiser"], cy["gg_of"], e["pc"] * (1 + cy["dp_inj_frac"]))
+    return dict(gas_generator_cycle(ci, gas, cy["gg_turbine_PR"], lo["Isp_vac"]), T_gas=gas["T"], of_gas=gas["of"])
 
 
 def isp_at_ambient(isp_vac, cstar, eps, pc, pa):
@@ -93,13 +109,19 @@ def run(cfg_path, outdir="results"):
     st = cfg["staging"]
     check_booster_sea_level(lo)
     Isp1 = 0.5 * (lo["Isp_SL"] + lo["Isp_vac"])           # crude trajectory average (assumption)
+    gg1 = booster_gas_generator(cfg["booster_engine"], lo, cy) if st.get("booster_cycle", "gg") == "gg" else None
+    rep["booster_gg"] = gg1
+    if gg1:                                               # the dumped turbine flow is burnt without thrust
+        Isp1 *= 1 - gg1["gg_fraction"]
     Isp2 = ggr["Isp_eff"] if st.get("upper_cycle", "gg") == "gg" else up["Isp_vac"]
     opt = optimal_staging(st["payload"], st["dv_total"], [Isp1, Isp2], st["eps_struct"])
     rep["staging"] = dict(Isp=[Isp1, Isp2], **opt)
     s2 = opt["stages"][1]
     mp2 = s2["m_prop"]
-    m_ox = mp2 * e2["of"] / (1 + e2["of"])
-    m_f = mp2 / (1 + e2["of"])
+    gg_on = st.get("upper_cycle", "gg") == "gg"           # the fuel-rich turbine flow comes from the same tanks
+    of2 = ggr["pumps"]["mdot_o"] / ggr["pumps"]["mdot_f"] if gg_on else e2["of"]
+    m_ox = mp2 * of2 / (1 + of2)
+    m_f = mp2 / (1 + of2)
     tk = cfg["tanks"]
     t_o = tank(m_ox / dens["oxidiser"], cy["p_tank_o"] * tk["pressure_factor"], tk["sigma_allow"],
                tk["rho_wall"], radius=tk["radius"], ullage=tk["ullage"])

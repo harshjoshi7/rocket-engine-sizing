@@ -30,7 +30,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(A.tSep === ref.tSep && A.tBurnout === ref.tBurnout, "staging and burnout times unchanged", `tSep ${A.tSep.toFixed(3)} s, burnout ${A.tBurnout.toFixed(3)} s`);
   ok(Object.isFrozen(A.cfg), "launch configuration is frozen");
   const at4 = refHist.find(x => Math.abs(x.t - 4) < 1e-6);
-  ok(at4 && Math.abs(at4.v - 21.2) < 0.5, "default design, 1 engine: speed at t = 4 s about 21 m/s (audit 21.13)", at4 && `${at4.v.toFixed(2)} m/s`);
+  // rocket equation with gravity: chamber thrust, chamber + turbine flow leaving the vehicle (ambient change over 40 m neglected)
+  const mTot = d.lo.mdotTotal, vRef = d.lo.Isp_SL * 9.80665 * d.lo.sizing.mdot / mTot * Math.log(d.staging.m0 / (d.staging.m0 - 4 * mTot)) - 9.80665 * 4;
+  ok(at4 && Math.abs(at4.v - vRef) < 0.1, "default design, 1 engine: speed at t = 4 s matches the rocket equation", at4 && `${at4.v.toFixed(2)} vs ${vRef.toFixed(2)} m/s`);
 }
 // ---------------------------------------------------------------- 2. reset applies the edit: same as a fresh launch of the edited design
 {
@@ -68,9 +70,19 @@ for (const nb of [1, 3, 9]) {
   const r = [0.02, 0.01, 0.005, 0.0025].map(run), v = r.map(x => x.v), hh = r.map(x => x.h);
   const e1 = Math.abs(v[0] - v[1]), e2 = Math.abs(v[1] - v[2]), e3 = Math.abs(v[2] - v[3]);
   ok(e3 < e2 && e2 < e1, "burnout speed converges as the step is halved", v.map(x => x.toFixed(3)).join(", ") + " m/s");
-  ok(Math.abs(v[2] - v[3]) / v[3] < 1e-4 && Math.abs(hh[2] - hh[3]) / hh[3] < 1e-3, `default step ${LAUNCH_STEP} s is within 0.01 % (speed) / 0.1 % (height) of half the step`,
-    `dv ${(Math.abs(v[2] - v[3]) / v[3] * 100).toExponential(1)} %, dh ${(Math.abs(hh[2] - hh[3]) / hh[3] * 100).toExponential(1)} %`);
+  ok(Math.abs(v[2] - v[3]) < 0.12 && Math.abs(hh[2] - hh[3]) / hh[3] < 1e-3, `default step ${LAUNCH_STEP} s is within 0.12 m/s (speed) / 0.1 % (height) of half the step`,
+    `dv ${Math.abs(v[2] - v[3]).toFixed(3)} m/s, dh ${(Math.abs(hh[2] - hh[3]) / hh[3] * 100).toExponential(1)} %`);
 }
+// ---------------------------------------------------------------- 5b. gas-generator bookkeeping for every booster propellant
+for (const [pair, of] of [["LOX/RP-1", 2.4], ["LOX/CH4", 3.4], ["LOX/LH2", 5.5]]) {
+  const s = inputs(); s.booster.pair = pair; s.booster.of = of;
+  const d = design(tb, s), g = d.boosterGG, c = launchConfig(d, 1), closed = inputs(); Object.assign(closed.booster, { pair, of }); closed.staging.booster_cycle = "closed";
+  const d0 = design(tb, closed);
+  ok(Math.abs(g.P_turbine / g.P_pumps - 1) < 1e-9 && g.gg_fraction > 0.005 && g.gg_fraction < 0.08, `${pair} booster: turbine power = pump power`, `${(100 * g.gg_fraction).toFixed(2)} % of the flow, ${g.T_gas.toFixed(0)} K`);
+  ok(Math.abs(c.mdot1 * c.isp1(0) / (d.lo.sizing.mdot * d.lo.Isp_vac) - 1) < 1e-12 && Math.abs(c.mdot2 * c.isp2(0) / (d.up.sizing.mdot * d.up.Isp_vac) - 1) < 1e-12, `${pair} booster: turbine flow adds no thrust in the launch`);
+  ok(d0.boosterGG === null && d0.staging.m0 < d.staging.m0, `${pair} booster: closed cycle has no loss and a lighter vehicle`, `${(d0.staging.m0 / 1000).toFixed(1)} vs ${(d.staging.m0 / 1000).toFixed(1)} t`);
+}
+throws(() => tb.gasRP1(0.6), /between 0.32 and 0.52/, "RP-1 gas-generator O/F outside the published table is rejected");
 // ---------------------------------------------------------------- 6. invalid launch inputs
 {
   const d = design(tb, inputs());

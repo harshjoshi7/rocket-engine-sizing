@@ -5,7 +5,7 @@ from scipy.optimize import minimize
 
 from . import ideal
 from .reference_data import EX8, EX12
-from .thermochem import RocketCase, mixture, combustion_gas, liquid, pump_power_real
+from .thermochem import RocketCase, mixture, combustion_gas, kerosene_gg_gas, liquid, pump_power_real
 from .sizing import (pump_power, turbine_specific_work, CycleInputs, gas_generator_cycle,
                      staged_combustion_cycle, tank, lame_hoop_stress, stage_masses,
                      pressurant_mass_isothermal,
@@ -148,6 +148,23 @@ def fluids_and_pumps():
     return out
 
 
+def kerosene_gas_generator():
+    """The A-1 stage engine worked through in NASA SP-125 (LOX/RP-1, 750 klbf, hypothetical but fully specified)."""
+    src = "Huzel & Huang, NASA SP-125 (1967), A-1 stage engine: figs. 3-1 to 3-3, sample calculations 6-4, 6-5"
+    LB, PSI, HP = 0.45359237, 6894.757, 745.69987
+    gg = kerosene_gg_gas(0.408)
+    w = turbine_specific_work(gg["T"], gg["cp"], gg["k"], 640 / 27, 1.0)
+    # one pump efficiency for both pumps: published hydraulic power over published shaft power
+    eta = (14850 * 0.707 + 11790 * 0.658) / (14850 + 11790)
+    ci = CycleInputs(pc=1000 * PSI, mdot=(1941 + 827) * LB, of=1941 / 827, rho_f=50.45 * 16.018463, rho_o=71.38 * 16.018463,
+                     p_tank_f=45 * PSI, p_tank_o=55 * PSI, dp_inj_frac=0.505, dp_cool_frac=0.215, eta_pump=eta, eta_turb=0.582)
+    r = gas_generator_cycle(ci, gg, 640 / 27, 270.0)     # discharge pressures 1505 and 1720 psia
+    return [_case("RP-1 gas generator: available turbine work, 640 -> 27 psia [Btu/lb]", w / 2326.0, 359.0, 0.005, src),
+            _case("A-1 engine: pump shaft power [hp]", r["P_pumps"] / HP, 14850 + 11790, 0.01, src),
+            _case("A-1 engine: turbine gas flow [lb/s]", r["mdot_turbine"] / LB, 92 * 26640 / 27140, 0.01, src,
+                  note="published 92 lb/s less the share for the 500 hp auxiliary drive")]
+
+
 def cycle_balances():
     ci = CycleInputs(pc=60e5, mdot=20.0, of=6.0, rho_f=70.8, rho_o=1141.0, p_tank_f=2.5e5,
                      p_tank_o=3e5, fuel="H2(L)", oxidiser="O2(L)")
@@ -223,6 +240,6 @@ def staging():
 def all_cases():
     out = []
     for f in (cea_example8, cea_example12, ideal_relations, argon_frozen_vs_ideal, fluids_and_pumps,
-              cycle_balances, structures, staging):
+              kerosene_gas_generator, cycle_balances, structures, staging):
         out += f()
     return out

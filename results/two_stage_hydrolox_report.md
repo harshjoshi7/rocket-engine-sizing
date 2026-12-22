@@ -39,28 +39,32 @@ Propellant densities at tank pressure (Cantera real-fluid): fuel 66.35 kg/m^3, o
 | Preburner pressure [bar] | - | 83.6 |
 | Effective vacuum Isp [s] | 440.9 | 447.2 (no dumped flow) |
 
+## Booster gas generator
+
+Turbine gas O/F 0.408, 1033 K (LOX/RP-1 gas data: NASA SP-125, Table 6-4); turbine flow 22.24 kg/s (3.74% of total, dumped); pump power 10.61 MW; effective vacuum Isp 308.6 s. Pump, turbine and pressure-drop assumptions are those of the upper stage.
+
 ## Two-stage mass budget (optimal staging, Lagrange multipliers)
 
-Payload 5000 kg, total delta-v 9400 m/s, Isp used: stage 1 306.1 s (mean of SL and vacuum), stage 2 440.9 s (gas-generator effective).
+Payload 5000 kg, total delta-v 9400 m/s, Isp used: stage 1 294.6 s (mean of SL and vacuum, less gas-generator flow), stage 2 440.9 s (gas-generator effective).
 
 | Stage | delta-v [m/s] | Mass ratio | Structural coeff. | Propellant [kg] | Structure [kg] | Stage mass [kg] |
 |---|---|---|---|---|---|---|
-| 1 | 3010 | 2.726 | 0.07 | 69652 | 5243 | 74895 |
-| 2 | 6390 | 4.383 | 0.1 | 27100 | 3011 | 30111 |
+| 1 | 2834 | 2.667 | 0.07 | 72033 | 5422 | 77455 |
+| 2 | 6566 | 4.565 | 0.1 | 29518 | 3280 | 32798 |
 
-Lift-off mass 110005 kg; payload fraction 4.55%.
+Lift-off mass 115253 kg; payload fraction 4.34%.
 
-Thrust-to-weight: lift-off 1.52 (sea-level thrust 1637 kN); upper stage at ignition 0.44.
+Thrust-to-weight: lift-off 1.45 (sea-level thrust 1637 kN); upper stage at ignition 0.40.
 
-Upper-stage burn time at full thrust: 792 s (main chamber flow only).
+Upper-stage burn time at full thrust: 851 s (chamber and turbine flow).
 
 ## Upper-stage tanks (cylinder + hemispherical heads, thin wall)
 
 | Tank | Propellant [kg] | Volume incl. ullage [m^3] | Cylinder length [m] | Wall t cyl / head [mm] | Mass [kg] |
 |---|---|---|---|---|---|
-| Oxidiser | 22930 | 21.88 | 1.10 | 2.70 / 1.35 | 178 |
-| Fuel | 4169 | 64.72 | 7.16 | 2.25 / 1.12 | 496 |
+| Oxidiser | 24823 | 23.68 | 1.35 | 2.70 / 1.35 | 196 |
+| Fuel | 4695 | 72.89 | 8.31 | 2.25 / 1.12 | 562 |
 
-Tank shells are 22% of the assumed stage-2 structural mass (3011 kg): a consistency check on the assumed structural coefficient.
+Tank shells are 23% of the assumed stage-2 structural mass (3280 kg): a consistency check on the assumed structural coefficient.
 
 ![performance](two_stage_hydrolox_performance.png)

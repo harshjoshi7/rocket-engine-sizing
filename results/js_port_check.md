@@ -36,12 +36,15 @@ Differences are the interpolation error of the pre-computed equilibrium tables.
 | Design study: gas-generator flow fraction | 3.77e-6 | 3e-3 | PASS | browser 0.0140222, Python 0.0140223 |
 | Design study: gas-generator pump power | 4.36e-6 | 2e-3 | PASS | browser 1.15405e+6, Python 1.15406e+6 |
 | Design study: effective vacuum Isp (GG) | 1.31e-7 | 1e-3 | PASS | browser 440.937, Python 440.937 |
+| Design study: booster gas-generator flow fraction | 3.09e-6 | 3e-3 | PASS | browser 0.0374025, Python 0.0374026 |
+| Design study: booster gas-generator pump power | 3.17e-6 | 2e-3 | PASS | browser 1.06097e+7, Python 1.06098e+7 |
+| Design study: booster gas-generator temperature | 0.00e+0 | 1e-9 | PASS | browser 1033.15, Python 1033.15 |
 | Design study: staged combustion turbine pressure ratio | 1.89e-6 | 3e-3 | PASS | browser 1.16168, Python 1.16167 |
 | Design study: staged combustion preburner pressure | 1.89e-6 | 3e-3 | PASS | browser 8.36407e+6, Python 8.36405e+6 |
-| Design study: lift-off mass | 2.86e-7 | 3e-3 | PASS | browser 110005, Python 110005 |
-| Design study: stage 1 propellant | 5.13e-7 | 3e-3 | PASS | browser 69652.0, Python 69652.1 |
-| Design study: stage 2 propellant | 2.30e-7 | 3e-3 | PASS | browser 27099.6, Python 27099.6 |
-| Design study: upper LOX tank length | 8.01e-10 | 3e-3 | PASS | browser 4.09502, Python 4.09502 |
-| Design study: upper LH2 tank length | 2.34e-7 | 3e-3 | PASS | browser 10.1563, Python 10.1563 |
+| Design study: lift-off mass | 4.54e-7 | 3e-3 | PASS | browser 115253, Python 115253 |
+| Design study: stage 1 propellant | 6.56e-7 | 3e-3 | PASS | browser 72033.2, Python 72033.3 |
+| Design study: stage 2 propellant | 4.74e-8 | 3e-3 | PASS | browser 29518.3, Python 29518.3 |
+| Design study: upper LOX tank length | 1.96e-7 | 3e-3 | PASS | browser 4.35044, Python 4.35045 |
+| Design study: upper LH2 tank length | 1.29e-7 | 3e-3 | PASS | browser 11.3121, Python 11.3121 |
 
-**38 of 38 checks passed.**
+**41 of 41 checks passed.**

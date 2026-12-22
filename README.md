@@ -8,7 +8,7 @@ A command-line tool and Python package for preliminary liquid-rocket engine and 
 4. **Tanks and pressurant**: thin-wall tank sizing, a Lamé thick-wall check, and isothermal helium mass.
 5. **Mass budget**: rocket equation and optimal (Lagrange) staging for a multi-stage vehicle.
 
-Every model is checked against published reference values or closed-form solutions. `python validate.py` runs **79 cases, all passing**; see [results/validation.md](results/validation.md).
+Every model is checked against published reference values or closed-form solutions. `python validate.py` runs **82 cases, all passing**; see [results/validation.md](results/validation.md).
 
 It complements my [De Laval nozzle simulator](https://harshjoshi7.github.io/de-laval-nozzle-simulator/), which solves the quasi-1D flow inside a nozzle. This suite does not re-solve nozzle flow. It answers the system-level questions: which mixture ratio, what chamber pressure, how large a throat, how much turbine power, how much propellant and structure.
 
@@ -102,6 +102,7 @@ Run `python validate.py`; the full table is in [results/validation.md](results/v
 | **NACA 1135 tables** | A/A\*, p/p₀ and T/T₀ at M = 2 and 3; inverse Mach; infinite-expansion C_F; thrust identity | within table rounding |
 | **NIST WebBook (SRD 69)** | LOX, LCH4 and LH2 densities at 1 atm | 0.01%, 0.05%, 0.22% |
 | **Pump and turbine models** | LOX real-fluid Δh_s vs Δp/ρ; ideal-gas turbine work vs Cantera isentropic Δh with cp(T) | 0.8%; 0.7% |
+| **NASA SP-125 A-1 stage engine** (LOX/RP-1 gas generator, 750 klbf) | Turbine work, pump shaft power and turbine gas flow against the worked example | 0.29%, 0.27%, 0.19% |
 | **Cycle closure** | Turbine power = pump power (GG and SC); GG effective-Isp bookkeeping | machine precision |
 | **Structures** | Thin-wall hoop stress; thin-wall vs Lamé at t/r = 0.01; tank volume geometry; helium mass conservation | as expected |
 | **Staging** | Equal split for identical stages; Δv sum; Tsiolkovsky round trip; Lagrange optimum vs independent Nelder–Mead minimum for three dissimilar stages | 1.3×10⁻⁸ on lift-off mass |
@@ -113,12 +114,12 @@ Tolerances in the table are set looser than the errors achieved, so that small v
 `configs/two_stage_hydrolox.json` describes an illustrative two-stage launcher: a LOX/RP-1 booster and a LOX/LH2 upper stage. Every assumed input is labelled in the file (efficiencies, structural coefficients, Δv, tank material). Running `python -m rocketsizing design` writes [results/two_stage_hydrolox_report.md](results/two_stage_hydrolox_report.md) and the plot below. Selected computed results:
 
 - **Upper-stage engine** (LOX/LH2, O/F 5.5, 60 bar, Ae/At 80, 150 kN): ideal c\* 2337.8 m/s. With assumed η_c\* = η_CF = 0.98, delivered vacuum Isp is 447.2 s. Throat diameter 129 mm, exit diameter 1.15 m, mass flow 34.2 kg/s.
-- **Booster engine** (LOX/RP-1, O/F 2.4, 100 bar, Ae/At 16, 1.8 MN vacuum): delivered Isp 320.6 s in vacuum and 291.6 s at sea level. pe/pa = 0.72, so no separation is predicted by the Summerfield estimate.
+- **Booster engine** (LOX/RP-1, O/F 2.4, 100 bar, Ae/At 16, 1.8 MN vacuum): delivered chamber Isp 320.6 s in vacuum and 291.6 s at sea level. Its gas generator (O/F 0.408, 1033 K) needs 3.74% of the total flow, so the effective vacuum Isp is 308.6 s. pe/pa = 0.72, so no separation is predicted by the Summerfield estimate.
 - **Upper-stage turbopump**:
   - *Gas generator* (O/F 0.9, 884 K, turbine PR 20): needs 1.40% of the total flow, so the effective Isp falls from 447.2 s to 440.9 s.
   - *Staged combustion* (O/F 0.8, 789 K): a turbine pressure ratio of only 1.16 balances the pumps, because all the fuel drives the turbine. It needs a preburner at 83.6 bar.
-- **Optimal staging** for a 5 t payload and 9.4 km/s: 3010 m/s from stage 1 and 6390 m/s from stage 2. Lift-off mass is 110.0 t (4.55% payload fraction); lift-off T/W is 1.52.
-- **Tank consistency check**: the upper-stage tank shells come out at 22% of the assumed stage-2 structural mass. The LH2 tank, at 64.7 m³, dominates volume.
+- **Optimal staging** for a 5 t payload and 9.4 km/s: 2834 m/s from stage 1 and 6566 m/s from stage 2. Lift-off mass is 115.3 t (4.34% payload fraction); lift-off T/W is 1.45. With a closed-cycle booster (no dumped flow) the lift-off mass would be 110.0 t.
+- **Tank consistency check**: the upper-stage tank shells come out at 23% of the assumed stage-2 structural mass. The LH2 tank, at 72.9 m³, dominates volume.
 
 ![Ideal vacuum Isp against mixture ratio and area ratio](results/two_stage_hydrolox_performance.png)
 
@@ -147,7 +148,7 @@ A browser cannot run Cantera, so the explorer works in two layers:
 
 `node tests/js/check_port.mjs` compares the browser code with exact Python results at points
 off the table grid. pytest also runs it when Node.js is installed. Result:
-[`results/js_port_check.md`](results/js_port_check.md), **38 of 38 checks pass**:
+[`results/js_port_check.md`](results/js_port_check.md), **41 of 41 checks pass**:
 
 | Check | Largest relative difference |
 |---|---|
@@ -155,7 +156,7 @@ off the table grid. pytest also runs it when Node.js is installed. Result:
 | Chamber temperature, c\* | 8.4e-6 |
 | Exit pressure / exit temperature | 1.5e-3 / 1.9e-3 |
 | Gas-generator gas T, cp, k (18 random points) | 7e-4 |
-| Full design study (`configs/two_stage_hydrolox.json`): Isp, mass flows, diameters, GG flow, staged-combustion pressure ratio, lift-off mass, propellant masses, tank lengths | 4.4e-6 |
+| Full design study (`configs/two_stage_hydrolox.json`): Isp, mass flows, diameters, GG flow, staged-combustion pressure ratio, booster GG flow and temperature, lift-off mass, propellant masses, tank lengths | 4.4e-6 |
 
 What the explorer adds, and what is drawn only:
 
@@ -186,7 +187,9 @@ What the explorer adds, and what is drawn only:
   times and staging, not an orbit. The flight uses a frozen copy of the design taken at
   launch (`web/js/launch.js`) and a fixed 5 ms integration step, so it does not depend on
   the frame rate. Panel edits made during a flight are applied only after Reset. Gravity
-  is constant, and a stage whose thrust is below its weight falls back to the pad.
+  is constant, and a stage whose thrust is below its weight falls back. The upper stage of the
+  study case is in that position (T/W 0.40), so with one stage-1 engine it climbs, then sinks
+  during its burn. Turbine flow empties the tanks but adds no thrust.
 - **No solution.** When the inputs have no staging solution, every derived panel is
   cleared and Launch is disabled until the inputs are valid again. Infeasible inputs
   include Δv above the structural limit Σ c·ln(1/ε) and a stage-1 engine whose 1-D
@@ -197,9 +200,10 @@ What the explorer adds, and what is drawn only:
 - **Ideal performance basis.** The equilibrium results are one-dimensional, adiabatic and inviscid, exactly as in CEA. Divergence, boundary-layer, kinetic and combustion losses enter only through the user-chosen η_c\* and η_CF. The suite does not predict them.
 - **Finite-area combustors** (CEA's `fac` option) and condensed species are not modelled. The validated cases are gas-only, which suits the propellants here. RP-1 is represented as CH1.95 with CEA's enthalpy, not as a real surrogate mixture.
 - **Turbopump models are power balances only.** There is no pump head–flow map, NPSH or cavitation check, no turbine stage design, no heat pick-up in the cooling jacket, and no line losses beyond the fractions in the config. Turbine gas is treated with constant cp and k at the inlet state. This agrees with the variable-cp isentropic expansion to 0.7% for the validated case.
+- **Booster gas generator.** Equilibrium chemistry does not describe very fuel-rich kerosene, so LOX/RP-1 gas properties come from Table 6-4 of NASA SP-125 (O/F 0.32 to 0.516, 894 to 1200 K). The first table row is left out because its mixture ratio is not legible in the scan. LOX/CH4 and LOX/LH2 boosters use the equilibrium gas at the same O/F as the upper stage; at O/F 0.9 the LOX/CH4 gas is about 1290 K, above the roughly 1200 K practical turbine limit given in SP-125. The upper-stage pump and turbine efficiencies, pressure drops and turbine pressure ratio are reused, the RP-1 density of 810 kg/m³ is assumed, and exhaust thrust is neglected. The A-1 comparison uses that engine's published efficiencies and pressures, so it checks the power balance, not these assumed inputs.
 - **Staged combustion** is modelled as fuel-rich, single-preburner. The oxidiser-rich and full-flow variants are not included.
 - **Tanks** are thin-wall membranes sized for pressure only. Buckling, axial loads, insulation, slosh baffles and the common bulkhead are not included. That is why the tank mass is only a fraction of the assumed structural mass.
-- **Staging** uses a single Δv requirement with losses lumped in. The booster Isp is the mean of its sea-level and vacuum values, a crude trajectory average. No trajectory is flown.
+- **Staging** uses a single Δv requirement with losses lumped in. The booster Isp is the mean of its sea-level and vacuum values, a crude trajectory average, reduced by the gas-generator flow. No trajectory is flown.
 - **Cryogenic properties** come from the Reynolds (1979) equations of state shipped with Cantera, not the current NIST reference equations. The difference is under 0.3% in density for the validated states.
 - **Scope of validation.** Passing these cases shows the code reproduces CEA and the textbook relations for the conditions tested. It does not validate the illustrative design values, which depend on assumed inputs.
 
@@ -233,6 +237,7 @@ validate.py
 - Ames Research Staff, *Equations, Tables, and Charts for Compressible Flow*, NACA Report 1135, 1953.
 - G. P. Sutton and O. Biblarz, *Rocket Propulsion Elements*, 9th ed., Wiley, 2017.
 - R. W. Humble, G. N. Henry and W. J. Larson, *Space Propulsion Analysis and Design*, McGraw-Hill, 1995.
+- D. K. Huzel and D. H. Huang, *Design of Liquid Propellant Rocket Engines*, NASA SP-125, 1967, [NTRS 19710019929](https://ntrs.nasa.gov/citations/19710019929).
 - W. C. Young and R. G. Budynas, *Roark's Formulas for Stress and Strain*, 7th ed., McGraw-Hill.
 - H. D. Curtis, *Orbital Mechanics for Engineering Students*, Elsevier.
 - E. W. Lemmon, M. O. McLinden and D. G. Friend, *Thermophysical Properties of Fluid Systems*, NIST Chemistry WebBook, SRD 69.

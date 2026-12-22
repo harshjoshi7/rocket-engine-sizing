@@ -69,6 +69,9 @@
 | H2(L) density at 20 K, 1 atm [kg/m^3] | 71.1207 | 71.2788 | 2.22e-03 (rel) | 5.0e-03 | PASS | NIST Chemistry WebBook (Lemmon, McLinden & Friend), SRD 69 - Cantera Reynolds (1979) equation of state |
 | LOX pump 3 -> 120 bar: real-fluid dh_s vs dp/rho | 10751.3 | 10837.6 | 7.96e-03 (rel) | 1.0e-02 | PASS | Incompressible pump work (Sutton & Biblarz Ch. 10) - LH2 differs by about 4%, so the cycle model uses real-fluid enthalpy |
 | GG turbine work (H2-rich, PR 15): ideal-gas formula vs frozen real cp(T) | 3.69693e+06 | 3.67242e+06 | 6.67e-03 (rel) | 2.0e-02 | PASS | Isentropic expansion with NASA cp(T) (Cantera) - constant-cp formula evaluated at inlet cp and k |
+| RP-1 gas generator: available turbine work, 640 -> 27 psia [Btu/lb] | 357.96 | 359 | 2.90e-03 (rel) | 5.0e-03 | PASS | Huzel & Huang, NASA SP-125 (1967), A-1 stage engine: figs. 3-1 to 3-3, sample calculations 6-4, 6-5 |
+| A-1 engine: pump shaft power [hp] | 26568.1 | 26640 | 2.70e-03 (rel) | 1.0e-02 | PASS | Huzel & Huang, NASA SP-125 (1967), A-1 stage engine: figs. 3-1 to 3-3, sample calculations 6-4, 6-5 |
+| A-1 engine: turbine gas flow [lb/s] | 90.1346 | 90.3051 | 1.89e-03 (rel) | 1.0e-02 | PASS | Huzel & Huang, NASA SP-125 (1967), A-1 stage engine: figs. 3-1 to 3-3, sample calculations 6-4, 6-5 - published 92 lb/s less the share for the 500 hp auxiliary drive |
 | Gas-generator cycle: turbine power = pump power | 641862 | 641862 | 0.00e+00 (rel) | 1.0e-09 | PASS | Energy conservation on the turbopump shaft |
 | Staged-combustion cycle: turbine power = pump power | 841029 | 841029 | 1.48e-14 (rel) | 1.0e-09 | PASS | Energy conservation on the turbopump shaft |
 | GG effective Isp = Isp_main * mdot_main / mdot_total | 432.224 | 432.224 | 1.32e-16 (rel) | 1.0e-12 | PASS | Mass and momentum bookkeeping |
@@ -82,4 +85,4 @@
 | Stage 1 dv from masses (Tsiolkovsky) | 3000 | 3000 | 3.03e-16 (rel) | 1.0e-12 | PASS | Tsiolkovsky rocket equation |
 | Optimal staging, dissimilar stages: Lagrange m0 vs numerical minimum | 43375.6 | 43375.6 | 2.01e-15 (rel) | 1.0e-07 | PASS | Independent numerical optimisation (Nelder-Mead) |
 
-**79 of 79 cases passed.**
+**82 of 82 cases passed.**

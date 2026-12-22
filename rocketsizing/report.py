@@ -72,9 +72,16 @@ def write_report(cfg_path, outdir="results"):
           f"| Fuel / oxidiser pump discharge [bar] | {g['pumps']['p_dis_f']/1e5:.1f} / {g['pumps']['p_dis_o']/1e5:.1f} | {sc['pumps']['p_dis_f']/1e5:.1f} / {sc['pumps']['p_dis_o']/1e5:.1f} |",
           f"| Preburner pressure [bar] | - | {sc['p_preburner']/1e5:.1f} |",
           f"| Effective vacuum Isp [s] | {g['Isp_eff']:.1f} | {up['Isp_vac']:.1f} (no dumped flow) |", ""]
+    g1 = r["booster_gg"]
+    if g1:
+        L += ["## Booster gas generator", "",
+              f"Turbine gas O/F {g1['of_gas']}, {g1['T_gas']:.0f} K"
+              f"{' (LOX/RP-1 gas data: NASA SP-125, Table 6-4)' if r['cfg']['booster_engine']['fuel'] == 'RP-1' else ''}; "
+              f"turbine flow {g1['mdot_turbine']:.2f} kg/s ({100*g1['gg_fraction']:.2f}% of total, dumped); pump power {g1['P_pumps']/1e6:.2f} MW; "
+              f"effective vacuum Isp {g1['Isp_eff']:.1f} s. Pump, turbine and pressure-drop assumptions are those of the upper stage.", ""]
     L += ["## Two-stage mass budget (optimal staging, Lagrange multipliers)", "",
           f"Payload {r['cfg']['staging']['payload']:.0f} kg, total delta-v {r['cfg']['staging']['dv_total']:.0f} m/s, "
-          f"Isp used: stage 1 {st['Isp'][0]:.1f} s (mean of SL and vacuum), stage 2 {st['Isp'][1]:.1f} s "
+          f"Isp used: stage 1 {st['Isp'][0]:.1f} s (mean of SL and vacuum{', less gas-generator flow' if g1 else ''}), stage 2 {st['Isp'][1]:.1f} s "
           f"({'gas-generator effective' if r['cfg']['staging'].get('upper_cycle', 'gg') == 'gg' else 'vacuum'}).", "",
           "| Stage | delta-v [m/s] | Mass ratio | Structural coeff. | Propellant [kg] | Structure [kg] | Stage mass [kg] |",
           "|---|---|---|---|---|---|---|"]
@@ -84,12 +91,14 @@ def write_report(cfg_path, outdir="results"):
     F_sl1 = lo["Isp_SL"] * G0 * lo["sizing"]["mdot"]
     tw1 = F_sl1 / (st["m0"] * G0)
     m2_ign = st["stages"][1]["m_stage"] + st["stages"][1]["m_above"]
+    gg_on = r["cfg"]["staging"].get("upper_cycle", "gg") == "gg"
+    mdot2 = up["sizing"]["mdot"] + (g["mdot_turbine"] if gg_on else 0.0)
     tw2 = r["cfg"]["upper_engine"]["F_vac"] / (m2_ign * G0)
     L += ["", f"Lift-off mass {st['m0']:.0f} kg; payload fraction {r['cfg']['staging']['payload']/st['m0']*100:.2f}%.", "",
           f"Thrust-to-weight: lift-off {tw1:.2f} (sea-level thrust {F_sl1/1e3:.0f} kN); "
           f"upper stage at ignition {tw2:.2f}.{'  WARNING: lift-off T/W below 1.2.' if tw1 < 1.2 else ''}", "",
           "Upper-stage burn time at full thrust: "
-          f"{st['stages'][1]['m_prop'] / up['sizing']['mdot']:.0f} s (main chamber flow only).", "",
+          f"{st['stages'][1]['m_prop'] / mdot2:.0f} s ({'chamber and turbine flow' if gg_on else 'main chamber flow'}).", "",
           "## Upper-stage tanks (cylinder + hemispherical heads, thin wall)", "",
           "| Tank | Propellant [kg] | Volume incl. ullage [m^3] | Cylinder length [m] | Wall t cyl / head [mm] | Mass [kg] |",
           "|---|---|---|---|---|---|"]

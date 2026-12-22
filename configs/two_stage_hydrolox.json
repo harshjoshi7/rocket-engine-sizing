@@ -16,13 +16,14 @@
     "p_tank_f": 2.5e5, "p_tank_o": 3.0e5,
     "dp_inj_frac": 0.20, "dp_cool_frac": 0.15,
     "eta_pump": 0.70, "eta_turb": 0.60,
-    "gg_of": 0.9, "gg_turbine_PR": 20.0,
+    "gg_of": 0.9, "gg_turbine_PR": 20.0, "rp1_gg_of": 0.408,
     "pb_of": 0.8
   },
   "staging": {
-    "payload": 5000.0, "dv_total": 9400.0, "eps_struct": [0.07, 0.10], "upper_cycle": "gg",
+    "payload": 5000.0, "dv_total": 9400.0, "eps_struct": [0.07, 0.10], "upper_cycle": "gg", "booster_cycle": "gg",
     "_dv": "assumed LEO requirement including gravity and drag losses",
-    "_isp1": "booster Isp taken as the mean of its sea-level and vacuum values (crude trajectory average)"
+    "_isp1": "booster Isp taken as the mean of its sea-level and vacuum values (crude trajectory average), less the gas-generator flow",
+    "_booster_cycle": "gg = gas generator with dumped turbine flow; closed = no dumped flow"
   },
   "tanks": {
     "radius": 1.5, "ullage": 0.03, "pressure_factor": 1.5,

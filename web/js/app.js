@@ -437,7 +437,7 @@ function setSpace(f) {
 // The flight runs on a frozen copy of the launched design (launch.js); panel edits made during a
 // flight are held and applied by the next launch after Reset.
 const mmss = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const eventText = e => e.type === "liftoff" ? "Lift-off" : e.type === "staging" ? `Staging at ${fmt(e.h / 1000, 1)} km` : `Stage 2 burnout, ${fmt(e.v, 0)} m/s`;
+const eventText = e => e.type === "liftoff" ? "Lift-off" : e.type === "staging" ? `Staging at ${fmt(e.h / 1000, 1)} km` : e.v >= 0 ? `Stage 2 burnout, ${fmt(e.v, 0)} m/s` : `Stage 2 burnout, sinking at ${fmt(-e.v, 0)} m/s: too heavy for its thrust early in a straight-up burn (real launchers pitch over)`;
 function startLaunch() {
   if (S.launch) return;
   if (S.view !== "vehicle") { S.view = "vehicle"; setView(); }
@@ -513,6 +513,7 @@ const SL = [
   ["booster", "eps", "Area ratio Ae/At", 3, 60, 0.5, v => fmt(v, 1)],
   ["booster", "F_vac", "Vacuum thrust per engine", 2e5, 5e6, 1e4, v => fmt(v / 1e6, 2) + " MN"],
   ["S", "nBooster", "Stage-1 engines", 1, 9, 1, v => fmt(v, 0)],
+  ["cycle", "rp1_gg_of", "RP-1 gas-generator O/F", 0.32, 0.51, 0.001, v => fmt(v, 3)],
   ["cycle", "gg_of", "Gas-generator O/F", 0.5, 1.6, 0.01, v => fmt(v, 2)],
   ["cycle", "pb_of", "Preburner O/F (staged combustion)", 0.5, 1.6, 0.01, v => fmt(v, 2)],
   ["staging", "payload", "Payload", 500, 25000, 100, v => fmt(v / 1000, 1) + " t"],
@@ -530,7 +531,7 @@ for (const [g, k, name, lo, hi, step, f] of SL) {
   const row = document.createElement("div"); row.className = "sl";
   const id = `s_${g}_${k}`;
   row.innerHTML = `<label for="${id}">${name}<span></span></label><input type="range" id="${id}" step="${step}">`;
-  $(BOX[g]).appendChild(row);
+  $(k === "rp1_gg_of" ? "boosterSl" : BOX[g]).appendChild(row);
   const inp = row.querySelector("input"), out = row.querySelector("span");
   const sync = () => {
     const [a, b] = lo === null ? RANGE(S[g].pair) : [lo, hi];
@@ -551,6 +552,8 @@ for (const w of ["upper", "booster"]) {
   });
 }
 $("cycleSel").value = S.staging.upper_cycle;
+$("cycle1Sel").value = S.staging.booster_cycle;
+$("cycle1Sel").addEventListener("change", e => { S.staging.booster_cycle = e.target.value; S.dirty = true; });
 $("cycleSel").addEventListener("change", e => { S.staging.upper_cycle = e.target.value; S.dirty = true; });
 function setView() {
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
@@ -567,7 +570,7 @@ $("resetLaunch").addEventListener("click", resetLaunch);
 $("resetAll").addEventListener("click", () => {
   Object.assign(S.upper, C.upper_engine, { pair: pairOf(C.upper_engine) }); Object.assign(S.booster, C.booster_engine, { pair: pairOf(C.booster_engine) });
   Object.assign(S.cycle, C.cycle); Object.assign(S.staging, C.staging, { eps_struct: [...C.staging.eps_struct] }); Object.assign(S.tanks, C.tanks); S.nBooster = 1;
-  $("upperPair").value = S.upper.pair; $("boosterPair").value = S.booster.pair; $("cycleSel").value = S.staging.upper_cycle;
+  $("upperPair").value = S.upper.pair; $("boosterPair").value = S.booster.pair; $("cycleSel").value = S.staging.upper_cycle; $("cycle1Sel").value = S.staging.booster_cycle;
   inputs.forEach(s => s()); S.dirty = true;
 });
 const togglePanel = () => { $("panel").classList.toggle("collapsed"); resize(); };
@@ -612,7 +615,7 @@ function updatePanel() {
     ["Lift-off T/W", fmt(tw, 2), ""], ["Height × dia.", H ? fmt(H, 1) + " × " + fmt(2 * S.tanks.radius, 1) : fmt(2 * S.tanks.radius, 1), "m"],
     ["Isp upper, vac", fmt(u.Isp_vac, 1), "s"], ["Isp stage 1, SL", fmt(b.Isp_SL, 1), "s"]].map(cell).join("");
   $("pre").innerHTML = [["Lift-off mass", fmt(st.m0 / 1000, 1), "t"], ["Thrust / weight", fmt(tw, 2), ""],
-    ["Burn, stage 1 + 2", fmt(s1.m_prop / (S.nBooster * b.sizing.mdot)) + " + " + fmt(s2.m_prop / u.sizing.mdot), "s"]].map(cell).join("");
+    ["Burn, stage 1 + 2", fmt(s1.m_prop / (S.nBooster * b.mdotTotal)) + " + " + fmt(s2.m_prop / u.mdotTotal), "s"]].map(cell).join("");
   const rows = [
     ["", "Upper", "Stage 1"],
     ["Chamber temperature", fmt(u.Tc) + " K", fmt(b.Tc) + " K"],
@@ -630,11 +633,16 @@ function updatePanel() {
     ["Pump power", fmt(gg.P_pumps / 1e6, 2) + " MW"], ["Effective Isp (GG)", fmt(gg.Isp_eff, 1) + " s"],
     ["Staged comb.: turbine PR", sc ? fmt(sc.PR, 3) : "no balance"], ["Preburner pressure", sc ? fmt(sc.p_preburner / 1e5, 0) + " bar" : "--"],
   ].map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
+  const g1 = d.boosterGG;
+  $("s_cycle_rp1_gg_of").closest(".sl").hidden = !(g1 && S.booster.pair === "LOX/RP-1");
+  $("cyc1").innerHTML = (g1 ? [["Gas-generator flow", fmt(g1.gg_fraction * 100, 2) + " % of total"], ["Gas temperature", fmt(g1.T_gas) + " K"],
+    ["Pump power per engine", fmt(g1.P_pumps / 1e6, 1) + " MW"], ["Effective Isp, vacuum", fmt(g1.Isp_eff, 1) + " s"]] : [["Turbine flow dumped", "none"]])
+    .map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
   $("mis").innerHTML = [
     ["Lift-off mass", fmt(st.m0 / 1000, 1) + " t"], ["Payload fraction", fmt(S.staging.payload / st.m0 * 100, 2) + " %"],
     ["Delta-v split", fmt(st.dv[0]) + " / " + fmt(st.dv[1]) + " m/s"], ["Isp used (stage 1 / 2)", fmt(st.Isp[0], 1) + " / " + fmt(st.Isp[1], 1) + " s"],
     ["Propellant", fmt(s1.m_prop / 1000, 1) + " / " + fmt(s2.m_prop / 1000, 1) + " t"], ["Structure", fmt(s1.m_struct / 1000, 2) + " / " + fmt(s2.m_struct / 1000, 2) + " t"],
-    ["Stage burn time", fmt(s1.m_prop / (S.nBooster * b.sizing.mdot)) + " / " + fmt(s2.m_prop / u.sizing.mdot) + " s"],
+    ["Stage burn time", fmt(s1.m_prop / (S.nBooster * b.mdotTotal)) + " / " + fmt(s2.m_prop / u.mdotTotal) + " s"],
     ["Lift-off thrust / weight", fmt(tw, 2)],
     ["Upper tank walls vs structure", fmt((d.tanks.ox.mass + d.tanks.fuel.mass) / s2.m_struct * 100, 0) + " %"],
   ].map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");

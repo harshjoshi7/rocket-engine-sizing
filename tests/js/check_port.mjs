@@ -47,6 +47,9 @@ cmp("propellant density, oxidiser", d.cycle.densities.oxidiser, D.densities.oxid
 cmp("gas-generator flow fraction", d.cycle.gg.gg_fraction, D.gg.fraction, 3e-3);
 cmp("gas-generator pump power", d.cycle.gg.P_pumps, D.gg.P_pumps, 2e-3);
 cmp("effective vacuum Isp (GG)", d.cycle.gg.Isp_eff, D.gg.Isp_eff, 1e-3);
+cmp("booster gas-generator flow fraction", d.boosterGG.gg_fraction, D.booster_gg.fraction, 3e-3);
+cmp("booster gas-generator pump power", d.boosterGG.P_pumps, D.booster_gg.P_pumps, 2e-3);
+cmp("booster gas-generator temperature", d.boosterGG.T_gas, D.booster_gg.T, 1e-9);
 cmp("staged combustion turbine pressure ratio", d.cycle.sc.PR, D.sc.PR, 3e-3);
 cmp("staged combustion preburner pressure", d.cycle.sc.p_preburner, D.sc.p_preburner, 3e-3);
 cmp("lift-off mass", d.staging.m0, D.staging.m0, 3e-3);
