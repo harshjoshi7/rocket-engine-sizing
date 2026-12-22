@@ -125,7 +125,7 @@ export function enginePoint(tb, e) {
   }
   // capture the inputs by value: the returned point must not change if the caller later edits `e`
   const eps = e.eps, pc = e.pc;
-  out.ispAt = pa => ec * ef * (pr.Isp_vac - pa * eps * pr.cstar / pc) / G0;   // design.isp_at_ambient
+  out.ispAt = pa => (cstar * CF_vac - pa * eps * cstar / pc) / G0;   // design.isp_at_ambient
   out.Isp_SL = out.ispAt(101325);
   return out;
 }

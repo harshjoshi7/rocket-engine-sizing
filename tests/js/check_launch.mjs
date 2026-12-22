@@ -106,5 +106,11 @@ for (const nb of [1, 3, 9]) {
     } catch (e) { ok(false, `${name}: design and launch finite`, e.message); }
   }
 }
+// ---------------------------------------------------------------- 9. ambient pressure acts on the exit area only
+for (const k of ["up", "lo"]) {
+  const e = design(tb, inputs())[k], F = pa => e.ispAt(pa) * 9.80665 * e.sizing.mdot;
+  const err = Math.max(...[0, 26500, 101325].map(pa => Math.abs(F(pa) - (F(0) - pa * e.sizing.Ae)) / F(0)));
+  ok(err < 1e-9, `${k}: thrust at ambient pressure pa = F_vac - pa*Ae`, `worst ${err.toExponential(1)}`);
+}
 console.log(`\n${n - fails}/${n} checks passed`);
 process.exit(fails ? 1 : 0);

@@ -113,12 +113,12 @@ Tolerances in the table are set looser than the errors achieved, so that small v
 `configs/two_stage_hydrolox.json` describes an illustrative two-stage launcher: a LOX/RP-1 booster and a LOX/LH2 upper stage. Every assumed input is labelled in the file (efficiencies, structural coefficients, Δv, tank material). Running `python -m rocketsizing design` writes [results/two_stage_hydrolox_report.md](results/two_stage_hydrolox_report.md) and the plot below. Selected computed results:
 
 - **Upper-stage engine** (LOX/LH2, O/F 5.5, 60 bar, Ae/At 80, 150 kN): ideal c\* 2337.8 m/s. With assumed η_c\* = η_CF = 0.98, delivered vacuum Isp is 447.2 s. Throat diameter 129 mm, exit diameter 1.15 m, mass flow 34.2 kg/s.
-- **Booster engine** (LOX/RP-1, O/F 2.4, 100 bar, Ae/At 16, 1.8 MN vacuum): delivered Isp 320.6 s in vacuum and 292.2 s at sea level. pe/pa = 0.72, so no separation is predicted by the Summerfield estimate.
+- **Booster engine** (LOX/RP-1, O/F 2.4, 100 bar, Ae/At 16, 1.8 MN vacuum): delivered Isp 320.6 s in vacuum and 291.6 s at sea level. pe/pa = 0.72, so no separation is predicted by the Summerfield estimate.
 - **Upper-stage turbopump**:
   - *Gas generator* (O/F 0.9, 884 K, turbine PR 20): needs 1.40% of the total flow, so the effective Isp falls from 447.2 s to 440.9 s.
   - *Staged combustion* (O/F 0.8, 789 K): a turbine pressure ratio of only 1.16 balances the pumps, because all the fuel drives the turbine. It needs a preburner at 83.6 bar.
-- **Optimal staging** for a 5 t payload and 9.4 km/s: 3015 m/s from stage 1 and 6385 m/s from stage 2. Lift-off mass is 109.9 t (4.55% payload fraction); lift-off T/W is 1.52.
-- **Tank consistency check**: the upper-stage tank shells come out at 22% of the assumed stage-2 structural mass. The LH2 tank, at 64.6 m³, dominates volume.
+- **Optimal staging** for a 5 t payload and 9.4 km/s: 3010 m/s from stage 1 and 6390 m/s from stage 2. Lift-off mass is 110.0 t (4.55% payload fraction); lift-off T/W is 1.52.
+- **Tank consistency check**: the upper-stage tank shells come out at 22% of the assumed stage-2 structural mass. The LH2 tank, at 64.7 m³, dominates volume.
 
 ![Ideal vacuum Isp against mixture ratio and area ratio](results/two_stage_hydrolox_performance.png)
 

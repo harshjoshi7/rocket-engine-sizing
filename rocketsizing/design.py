@@ -9,9 +9,10 @@ from .sizing import (size_chamber, CycleInputs, gas_generator_cycle, staged_comb
                      optimal_staging, G0)
 
 
-def isp_at_ambient(case, perf, pa):
-    """Isp with ambient pressure pa: Isp_vac - pa Ae/mdot = Isp_vac - pa eps c*/pc  [m/s]."""
-    return perf["Isp_vac"] - pa * perf["eps"] * case.cstar / case.pc
+def isp_at_ambient(isp_vac, cstar, eps, pc, pa):
+    """Isp with ambient pressure pa: Isp_vac - pa Ae/mdot = Isp_vac - pa eps c*/pc  [m/s].
+    Uses the delivered Isp_vac and c*; eta_CF does not scale the ambient term (pa acts on Ae)."""
+    return isp_vac - pa * eps * cstar / pc
 
 
 def engine_point(e):
@@ -28,7 +29,7 @@ def engine_point(e):
         sz["De"] = np.sqrt(4 * sz["Ae"] / np.pi)
         out.update(sizing=sz)
     pa = 101325.0
-    out["Isp_SL"] = (eta_c * eta_f * isp_at_ambient(case, perf, pa)) / G0
+    out["Isp_SL"] = isp_at_ambient(cstar_d * CFv_d, cstar_d, e["eps"], e["pc"], pa) / G0
     out["pe_over_pa"] = perf["p"] / pa
     return out
 

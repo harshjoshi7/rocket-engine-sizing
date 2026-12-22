@@ -24,11 +24,11 @@ Differences are the interpolation error of the pre-computed equilibrium tables.
 | Fuel-rich gas: cp | 7.41e-4 | 1e-2 | PASS |  |
 | Fuel-rich gas: k = cp/cv | 2.67e-4 | 3e-3 | PASS |  |
 | Design study: upper delivered vacuum Isp | 7.75e-8 | 1e-3 | PASS | browser 447.208, Python 447.208 |
-| Design study: upper sea-level Isp | 7.01e-8 | 3e-3 | PASS | browser 137.900, Python 137.900 |
+| Design study: upper sea-level Isp | 8.04e-8 | 3e-3 | PASS | browser 131.588, Python 131.588 |
 | Design study: upper mass flow | 7.75e-8 | 1e-3 | PASS | browser 34.2027, Python 34.2028 |
 | Design study: upper exit diameter | 3.29e-8 | 1e-3 | PASS | browser 1.15337, Python 1.15337 |
 | Design study: booster delivered vacuum Isp | 4.70e-8 | 1e-3 | PASS | browser 320.613, Python 320.613 |
-| Design study: booster sea-level Isp | 4.78e-8 | 3e-3 | PASS | browser 292.156, Python 292.156 |
+| Design study: booster sea-level Isp | 4.78e-8 | 3e-3 | PASS | browser 291.575, Python 291.575 |
 | Design study: booster mass flow | 4.70e-8 | 1e-3 | PASS | browser 572.493, Python 572.493 |
 | Design study: booster exit diameter | 4.27e-9 | 1e-3 | PASS | browser 1.43128, Python 1.43128 |
 | Design study: propellant density, fuel | 2.98e-8 | 1e-5 | PASS | browser 66.3490, Python 66.3490 |
@@ -38,10 +38,10 @@ Differences are the interpolation error of the pre-computed equilibrium tables.
 | Design study: effective vacuum Isp (GG) | 1.31e-7 | 1e-3 | PASS | browser 440.937, Python 440.937 |
 | Design study: staged combustion turbine pressure ratio | 1.89e-6 | 3e-3 | PASS | browser 1.16168, Python 1.16167 |
 | Design study: staged combustion preburner pressure | 1.89e-6 | 3e-3 | PASS | browser 8.36407e+6, Python 8.36405e+6 |
-| Design study: lift-off mass | 2.86e-7 | 3e-3 | PASS | browser 109876, Python 109876 |
-| Design study: stage 1 propellant | 5.12e-7 | 3e-3 | PASS | browser 69592.7, Python 69592.7 |
-| Design study: stage 2 propellant | 2.30e-7 | 3e-3 | PASS | browser 27040.8, Python 27040.8 |
-| Design study: upper LOX tank length | 5.55e-10 | 3e-3 | PASS | browser 4.08830, Python 4.08830 |
-| Design study: upper LH2 tank length | 2.34e-7 | 3e-3 | PASS | browser 10.1364, Python 10.1364 |
+| Design study: lift-off mass | 2.86e-7 | 3e-3 | PASS | browser 110005, Python 110005 |
+| Design study: stage 1 propellant | 5.13e-7 | 3e-3 | PASS | browser 69652.0, Python 69652.1 |
+| Design study: stage 2 propellant | 2.30e-7 | 3e-3 | PASS | browser 27099.6, Python 27099.6 |
+| Design study: upper LOX tank length | 8.01e-10 | 3e-3 | PASS | browser 4.09502, Python 4.09502 |
+| Design study: upper LH2 tank length | 2.34e-7 | 3e-3 | PASS | browser 10.1563, Python 10.1563 |
 
 **38 of 38 checks passed.**
