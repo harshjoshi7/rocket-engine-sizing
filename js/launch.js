@@ -13,10 +13,12 @@ const GRAV = 9.80665;               // m/s^2, constant gravity (assumption)
 export function launchConfig(d, nBooster) {
   if (!Number.isInteger(nBooster) || nBooster < 1) throw new Error(`stage-1 engine count must be a positive integer (got ${nBooster})`);
   const st = d.staging.stages;
+  // gas-generator flow gives no thrust but empties the tanks: propellant leaves at the total rate
+  const engineIsp = e => { const isp = e.ispAt, useful = e.sizing.mdot / e.mdotTotal; return pa => useful * isp(pa); };
   const cfg = {
     nBooster,
-    mdot1: nBooster * d.lo.sizing.mdot, mdot2: d.up.sizing.mdot,        // kg/s
-    isp1: d.lo.ispAt, isp2: d.up.ispAt,                                 // s, functions of ambient pressure (Pa)
+    mdot1: nBooster * d.lo.mdotTotal, mdot2: d.up.mdotTotal,               // kg/s, chamber + turbine flow
+    isp1: engineIsp(d.lo), isp2: engineIsp(d.up),                       // s, functions of ambient pressure (Pa)
     m0: d.staging.m0, mProp1: st[0].m_prop, mProp2: st[1].m_prop, mStruct1: st[0].m_struct,   // kg
   };
   for (const k of ["mdot1", "mdot2", "m0", "mProp1", "mProp2", "mStruct1"])

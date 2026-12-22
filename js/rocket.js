@@ -101,6 +101,13 @@ export class Tables {
     a.idx.forEach((i, ii) => b.idx.forEach((j, jj) => { const g = G.pairs[pair][i][j], w = a.w[ii] * b.w[jj]; out.T += w * g.T; out.cp += w * g.cp; out.k += w * g.k; }));
     return out;
   }
+  // published LOX/RP-1 gas-generator gas, linear between table rows, as thermochem.kerosene_gg_gas
+  gasRP1(of) {
+    const R = this.T.gg_rp1, n = R.length;
+    if (!(of >= R[0].of && of <= R[n - 1].of)) throw new Error(`LOX/RP-1 gas-generator O/F must be between ${R[0].of.toFixed(2)} and ${R[n - 1].of.toFixed(2)} (table range), got ${of}`);
+    const i = Math.min(n - 2, R.findLastIndex(r => r.of <= of)), a = R[i], b = R[i + 1], w = (of - a.of) / (b.of - a.of), mix = k => a[k] + w * (b[k] - a[k]);
+    return { T: mix("T"), cp: mix("cp"), k: mix("k"), of };
+  }
   // real-fluid isentropic enthalpy rise from saturated liquid at the tabulated tank pressure
   pumpDh(fluid, p_out) {
     const P = this.T.pump, f = P.fluids[fluid];
@@ -110,7 +117,7 @@ export class Tables {
 }
 
 export const FLUID = { "LOX/LH2": ["H2(L)", "O2(L)"], "LOX/CH4": ["CH4(L)", "O2(L)"], "LOX/RP-1": ["RP-1", "O2(L)"] };
-// RP-1 is not a Cantera fluid: density is an assumption used only for the booster tanks
+// RP-1 is not a Cantera fluid: density is an assumption used for the booster tanks and fuel pump
 export const RP1_DENSITY = 810;
 
 // ------------------------------------------------------------------ design.py
@@ -135,7 +142,8 @@ const turbineWork = (T, cp, k, PR, eta) => eta * cp * T * (1 - Math.pow(PR, -(k 
 function pumps(tb, ci, o = {}) {
   const mf = o.mdot_f ?? ci.mdot / (1 + ci.of), mo = o.mdot_o ?? ci.mdot * ci.of / (1 + ci.of);
   const pf = o.p_dis_f ?? ci.pc * (1 + ci.dp_inj_frac + ci.dp_cool_frac), po = o.p_dis_o ?? ci.pc * (1 + ci.dp_inj_frac);
-  const Pf = mf * tb.pumpDh(ci.fuel, pf) / ci.eta_pump, Po = mo * tb.pumpDh(ci.oxidiser, po) / ci.eta_pump;
+  const dhf = ci.fuel === "RP-1" ? (pf - ci.p_tank_f) / ci.rho_f : tb.pumpDh(ci.fuel, pf);   // RP-1: incompressible
+  const Pf = mf * dhf / ci.eta_pump, Po = mo * tb.pumpDh(ci.oxidiser, po) / ci.eta_pump;
   return { P_fuel: Pf, P_ox: Po, P_total: Pf + Po, p_dis_f: pf, p_dis_o: po, mdot_f: mf, mdot_o: mo };
 }
 export function gasGeneratorCycle(tb, ci, gg, PR, Isp_main) {
@@ -226,8 +234,17 @@ export function design(tb, d) {
   } catch (err) { scError = "no power balance for turbine pressure ratio 1-20"; }
   const st = d.staging;
   checkBoosterSeaLevel(lo);
-  const Isp1 = 0.5 * (lo.Isp_SL + lo.Isp_vac);
+  const [fu1, ox1] = FLUID[d.booster.pair], rho1f = fu1 === "RP-1" ? RP1_DENSITY : tb.density(fu1);
+  let gg1 = null;                                                               // design.booster_gas_generator
+  if (st.booster_cycle === "gg") {
+    const e = d.booster, gas = fu1 === "RP-1" ? tb.gasRP1(cy.rp1_gg_of) : tb.gas(e.pair, cy.gg_of, e.pc * (1 + cy.dp_inj_frac));
+    gg1 = { ...gasGeneratorCycle(tb, { ...ci, pc: e.pc, mdot: lo.sizing.mdot, of: e.of, rho_f: rho1f, rho_o: tb.density(ox1), fuel: fu1, oxidiser: ox1 },
+      gas, cy.gg_turbine_PR, lo.Isp_vac), T_gas: gas.T };
+  }
+  lo.mdotTotal = lo.sizing.mdot + (gg1 ? gg1.mdot_turbine : 0);                 // kg/s per engine, chamber + turbine flow
+  const Isp1 = 0.5 * (lo.Isp_SL + lo.Isp_vac) * lo.sizing.mdot / lo.mdotTotal;
   const Isp2 = st.upper_cycle === "gg" ? gg.Isp_eff : up.Isp_vac;
+  up.mdotTotal = up.sizing.mdot + (st.upper_cycle === "gg" ? gg.mdot_turbine : 0);
   const opt = optimalStaging(st.payload, st.dv_total, [Isp1, Isp2], st.eps_struct);
   const tk = d.tanks, tanksFor = (stage, e, rhoF, rhoO) => {
     const mp = stage.m_prop, m_ox = mp * e.of / (1 + e.of), m_f = mp / (1 + e.of);
@@ -235,11 +252,11 @@ export function design(tb, d) {
       ox: tank(m_ox / rhoO, cy.p_tank_o * tk.pressure_factor, tk.sigma_allow, tk.rho_wall, tk.radius, tk.ullage),
       fuel: tank(m_f / rhoF, cy.p_tank_f * tk.pressure_factor, tk.sigma_allow, tk.rho_wall, tk.radius, tk.ullage) };
   };
-  const t2 = tanksFor(opt.stages[1], e2, dens.fuel, dens.oxidiser);
-  const [fu1, ox1] = FLUID[d.booster.pair];
-  const rho1f = fu1 === "RP-1" ? RP1_DENSITY : tb.density(fu1);
-  const t1 = tanksFor(opt.stages[0], d.booster, rho1f, tb.density(ox1));       // browser addition (see README)
-  return { up, lo, cycle: { gg, ggGas, sc, pbGas, scError, densities: dens }, staging: { Isp: [Isp1, Isp2], ...opt }, tanks: t2, boosterTanks: t1 };
+  // the fuel-rich turbine flow comes from the same tanks, so stages are loaded at the engine mixture ratio
+  const loaded = (cyc, e) => ({ of: cyc ? cyc.pumps.mdot_o / cyc.pumps.mdot_f : e.of });
+  const t2 = tanksFor(opt.stages[1], loaded(st.upper_cycle === "gg" ? gg : null, e2), dens.fuel, dens.oxidiser);
+  const t1 = tanksFor(opt.stages[0], loaded(gg1, d.booster), rho1f, tb.density(ox1));       // browser addition (see README)
+  return { up, lo, boosterGG: gg1, cycle: { gg, ggGas, sc, pbGas, scError, densities: dens }, staging: { Isp: [Isp1, Isp2], ...opt }, tanks: t2, boosterTanks: t1 };
 }
 
 // ------------------------------------------------------------------ atmosphere (US 1976, 0-86 km)
