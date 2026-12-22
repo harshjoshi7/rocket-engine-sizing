@@ -123,7 +123,9 @@ export function enginePoint(tb, e) {
     const At = e.F_vac / (CF_vac * e.pc), mdot = e.pc * At / cstar;
     out.sizing = { At, Dt: Math.sqrt(4 * At / Math.PI), mdot, Ae: At * e.eps, De: Math.sqrt(4 * At * e.eps / Math.PI) };
   }
-  out.ispAt = pa => ec * ef * (pr.Isp_vac - pa * e.eps * pr.cstar / e.pc) / G0;   // design.isp_at_ambient
+  // capture the inputs by value: the returned point must not change if the caller later edits `e`
+  const eps = e.eps, pc = e.pc;
+  out.ispAt = pa => ec * ef * (pr.Isp_vac - pa * eps * pr.cstar / pc) / G0;   // design.isp_at_ambient
   out.Isp_SL = out.ispAt(101325);
   return out;
 }
@@ -184,16 +186,29 @@ export function stageMasses(payload, dv, Isp, eps) {
 }
 export function optimalStaging(payload, dvTotal, Isp, eps) {
   const c = Isp.map(i => i * G0);
+  if (!c.every(ci => Number.isFinite(ci) && ci > 0))
+    throw new Error(`every stage needs a positive effective Isp (got ${Isp.map(i => i.toFixed(1)).join(", ")} s)`);
+  if (!eps.every(e => Number.isFinite(e) && e > 0 && e < 1)) throw new Error("structural coefficients must lie strictly between 0 and 1");
+  if (!(Number.isFinite(dvTotal) && dvTotal > 0)) throw new Error("total delta-v must be a positive number");
   const n = eta => c.map((ci, k) => (eta * ci - 1) / (eta * ci * eps[k]));
   const resid = eta => n(eta).reduce((s, nk, k) => s + c[k] * Math.log(nk), 0) - dvTotal;
   const lo = 1 / Math.min(...c.map((ci, k) => ci * (1 - eps[k]))) * (1 + 1e-12);
-  if (!(resid(1e3) > 0)) throw new Error("delta-v not achievable with these stages");
+  if (!(resid(1e3) > 0)) {                       // eta -> infinity gives n_k -> 1/eps_k
+    const dvMax = c.reduce((s, ci, k) => s + ci * Math.log(1 / eps[k]), 0);
+    throw new Error(`delta-v not achievable with these stages: ${dvTotal.toFixed(0)} m/s requested, at most ${dvMax.toFixed(0)} m/s possible with these Isp and structural coefficients`);
+  }
+  if (!(resid(lo) < 0)) throw new Error(`delta-v of ${dvTotal.toFixed(0)} m/s is too small for an optimal split over ${c.length} stages with these Isp values`);
   const eta = brentq(resid, lo, 1e3, 1e-16, 1e-15);
   const nn = n(eta), dv = c.map((ci, k) => ci * Math.log(nn[k]));
   return { eta, n: nn, dv, ...stageMasses(payload, dv, Isp, eps) };
 }
 
 // ------------------------------------------------------------------ full study (design.run)
+// design.check_booster_sea_level: stage 1 must give positive thrust at lift-off in the 1-D model
+export function checkBoosterSeaLevel(lo) {
+  if (!(lo.Isp_SL > 0))
+    throw new Error(`stage-1 engine: the 1-D model gives a sea-level Isp of ${lo.Isp_SL.toFixed(0)} s because its exit pressure (${(lo.pe / 1e3).toFixed(1)} kPa) is far below sea-level ambient (101.3 kPa); lower the stage-1 area ratio or raise its chamber pressure`);
+}
 // d: { upper:{pair,of,pc,eps,F_vac,eta_cstar,eta_CF}, booster:{...}, cycle:{...}, staging:{...}, tanks:{...} }
 export function design(tb, d) {
   const e2 = d.upper, cy = d.cycle, [fu2, ox2] = FLUID[e2.pair];
@@ -210,6 +225,7 @@ export function design(tb, d) {
     sc = stagedCombustionCycle(tb, ci, pbGas);
   } catch (err) { scError = "no power balance for turbine pressure ratio 1-20"; }
   const st = d.staging;
+  checkBoosterSeaLevel(lo);
   const Isp1 = 0.5 * (lo.Isp_SL + lo.Isp_vac);
   const Isp2 = st.upper_cycle === "gg" ? gg.Isp_eff : up.Isp_vac;
   const opt = optimalStaging(st.payload, st.dv_total, [Isp1, Isp2], st.eps_struct);

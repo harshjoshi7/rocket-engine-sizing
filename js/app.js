@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Tables, design, G0, pressureAt, FLUID } from "./rocket.js";
+import { launchConfig, createLaunch, advanceLaunch } from "./launch.js";
 
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }) : "--";
@@ -398,7 +399,7 @@ function buildVehicle() {
 
 // ------------------------------------------------------------------ rebuild
 function rebuild() {
-  try { S.d = design(tb, S); S.err = null; } catch (e) { S.err = e.message; }
+  try { S.d = design(tb, S); S.err = null; } catch (e) { S.d = null; S.err = e.message; }
   scene.remove(root); disposeTree(root); clearTags(); root = new THREE.Group(); scene.add(root); root.position.set(0, 0, 0);
   const veh = S.view === "vehicle";
   if (!S.err) {
@@ -432,35 +433,27 @@ function setSpace(f) {
 
 // ------------------------------------------------------------------ vertical launch (illustration)
 // 1-D vertical rise with thrust from the sized engines at the local ambient pressure, constant
-// mass flow, gravity 9.81 m/s^2, no drag, no pitch-over. Shows burn times and staging, not a trajectory.
+// mass flow, gravity 9.80665 m/s^2, no drag, no pitch-over. Shows burn times and staging, not a trajectory.
+// The flight runs on a frozen copy of the launched design (launch.js); panel edits made during a
+// flight are held and applied by the next launch after Reset.
 const mmss = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const eventText = e => e.type === "liftoff" ? "Lift-off" : e.type === "staging" ? `Staging at ${fmt(e.h / 1000, 1)} km` : `Stage 2 burnout, ${fmt(e.v, 0)} m/s`;
 function startLaunch() {
+  if (S.launch) return;
   if (S.view !== "vehicle") { S.view = "vehicle"; setView(); }
   S.dirty = false; rebuild();
-  if (S.err) return;
-  const d = S.d, st = d.staging.stages;
-  S.launch = { t: 0, h: 0, v: 0, m: d.staging.m0, phase: 1, mp1: st[0].m_prop, mp2: st[1].m_prop, sepAt: null, trace: [[0, 0]], events: [[0, "Lift-off"]],
-    tEnd: st[0].m_prop / (S.nBooster * d.lo.sizing.mdot) + st[1].m_prop / d.up.sizing.mdot };
+  if (S.err || !S.d) return;
+  let cfg;
+  try { cfg = launchConfig(S.d, S.nBooster); } catch (e) { S.err = e.message; updatePanel(); return; }
+  S.launch = createLaunch(cfg);
   root.userData.plumes.forEach(p => p.visible = true);
   S.launch.camOff = camera.position.clone().sub(controls.target);
   $("fd").classList.add("flying"); $("launch").disabled = true;
   setCut(false);                                 // the launch is shown with the skin on
 }
 function stepLaunch(dt) {
-  const L = S.launch, d = S.d; if (!L) return;
-  const sub = 20, h = dt / sub;
-  for (let i = 0; i < sub; i++) {
-    const pa = pressureAt(Math.max(0, L.h));
-    let F = 0, md = 0;
-    if (L.phase === 1) { md = S.nBooster * d.lo.sizing.mdot; F = S.nBooster * d.lo.sizing.mdot * G0 * Math.max(0, d.lo.ispAt(pa)); if (L.mp1 <= 0) { L.phase = 2; L.m -= d.staging.stages[0].m_struct; L.sepAt = L.h; L.tSep = L.t; L.events.push([L.t, `Staging at ${fmt(L.h / 1000, 1)} km`]); } }
-    else if (L.phase === 2) { md = d.up.sizing.mdot; F = d.up.sizing.mdot * G0 * Math.max(0, d.up.ispAt(pa)); if (L.mp2 <= 0) { L.phase = 3; L.events.push([L.t, `Stage 2 burnout, ${fmt(L.v, 0)} m/s`]); } }
-    if (L.phase === 1) L.mp1 -= md * h; else if (L.phase === 2) L.mp2 -= md * h;
-    if (L.phase < 3) L.m -= md * h;
-    const a = (L.phase < 3 ? F : 0) / L.m - 9.80665;
-    if (L.h <= 0 && a < 0 && L.v <= 0) { L.v = 0; } else { L.v += a * h; L.h = Math.max(0, L.h + L.v * h); }
-    L.t += h; L.a = a; L.F = F;
-  }
-  if (L.t - L.trace[L.trace.length - 1][0] > 0.5) L.trace.push([L.t, L.h]);
+  const L = S.launch; if (!L) return;
+  advanceLaunch(L, dt);                          // uses only L.cfg, the configuration frozen at launch
   const u = root.userData;
   u.plumes.forEach(p => p.visible = L.phase === 1);
   u.upperPlume.visible = L.phase === 2;
@@ -474,13 +467,13 @@ function stepLaunch(dt) {
   glow.position.set(0, Math.max(1, L.phase === 1 ? L.h : 0), 0); glow.intensity = L.phase === 1 ? 2500 * Math.max(0, 1 - L.h / 400) : 0;
   controls.target.y = L.h + u.H * 0.3; camera.position.copy(controls.target).add(L.camOff);   // vehicle high in frame, plume clear of the flight display
   setSpace(Math.min(1, L.h / 70000)); sceneFog.near = 500 + L.h; sceneFog.far = 11000 + 4 * L.h;
-  const st = d.staging.stages;
+  const c = L.cfg;
   $("tele").innerHTML = [["T+", mmss(L.t), ""], ["Altitude", fmt(L.h / 1000, 1), "km"], ["Speed", fmt(L.v, 0), "m/s"],
     ["Acceleration", fmt((L.a + 9.80665) / 9.80665, 2), "g"], ["Thrust", fmt(L.F / 1e3, 0), "kN"], ["Mass", fmt(L.m / 1000, 1), "t"]]
     .map(([k, v, un]) => `<div><small>${k}</small><b>${v}<em>${un}</em></b></div>`).join("");
-  $("bar1").style.transform = `scaleX(${Math.max(0, L.mp1 / st[0].m_prop)})`;
-  $("bar2").style.transform = `scaleX(${Math.max(0, L.mp2 / st[1].m_prop)})`;
-  $("events").innerHTML = L.events.map(([t, e], i) => `<div class="${i === L.events.length - 1 ? "now" : ""}">T+${mmss(t)}  ${e}</div>`).join("") +
+  $("bar1").style.transform = `scaleX(${Math.max(0, L.mp1 / c.mProp1)})`;
+  $("bar2").style.transform = `scaleX(${Math.max(0, L.mp2 / c.mProp2)})`;
+  $("events").innerHTML = L.events.map((e, i) => `<div class="${i === L.events.length - 1 ? "now" : ""}">T+${mmss(e.t)}  ${eventText(e)}</div>`).join("") +
     (L.phase < 3 ? `<div class="now">T+${mmss(L.t)}  ${L.phase === 1 ? "Stage 1" : "Stage 2"} burning</div>` : "");
   drawPlot(L);
 }
@@ -504,7 +497,7 @@ function drawPlot(L) {
 }
 function resetLaunch() {
   S.launch = null; S.dirty = true; S.framedFor = null; setSpace(0); glow.intensity = 0; sceneFog.near = 500; sceneFog.far = 11000;
-  $("fd").classList.remove("flying"); $("launch").disabled = false;
+  $("fd").classList.remove("flying"); $("launch").disabled = !!S.err;   // the pending rebuild re-checks the design
 }
 function setCut(on) { root.traverse(o => { if (o.material?.clipShadows) { o.material.clippingPlanes = on ? [clipPlane] : null; o.material.needsUpdate = true; } }); }
 
@@ -600,7 +593,15 @@ const ICON = {
   warn: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.8l5.6 10H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 5.6v3M7 10.4v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
 };
 function updatePanel() {
-  if (S.err) { $("out").innerHTML = ""; $("key").innerHTML = ""; $("pre").innerHTML = ""; $("warn").className = "badge warn"; $("warn").innerHTML = ICON.warn + "<div>No solution: " + S.err + "</div>"; return; }
+  // No solution: clear every panel derived from the design and block the launch until it is valid again.
+  $("launch").disabled = !!(S.err || S.launch);
+  $("launch").title = S.err ? "No solution for these inputs: change them to launch" : "";
+  $("pre").hidden = !!S.err;
+  if (S.err) {
+    for (const id of ["out", "key", "pre", "cyc", "mis", "altOut"]) $(id).innerHTML = "";
+    S.lastH = undefined;
+    $("warn").className = "badge warn"; $("warn").innerHTML = ICON.warn + "<div>No solution: " + S.err + "</div>"; return;
+  }
   const d = S.d, u = d.up, b = d.lo, gg = d.cycle.gg, sc = d.cycle.sc, st = d.staging, pa = pressureAt(S.alt);
   const eng = S.view === "booster" ? b : u, F = x => x.sizing.mdot * G0;
   const s1 = st.stages[0], s2 = st.stages[1], tw = S.nBooster * F(b) * b.Isp_SL / (st.m0 * G0);
