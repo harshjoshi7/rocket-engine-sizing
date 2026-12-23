@@ -123,7 +123,7 @@ Tolerances in the table are set looser than the errors achieved, so that small v
 
 ![Ideal vacuum Isp against mixture ratio and area ratio](results/two_stage_hydrolox_performance.png)
 
-The left plot shows the classical result that the optimum Isp O/F for LOX/LH2 lies well below stoichiometric (7.94). It also shows that frozen flow moves the optimum leaner (about 4.1 vs 5.1) and costs up to about 30 s at high O/F, where recombination energy matters most.
+The left plot shows the classical result that the optimum Isp O/F for LOX/LH2 lies well below stoichiometric (7.94). It also shows that frozen flow moves the optimum richer (about 4.1 vs 5.1) and costs up to about 30 s at high O/F, where recombination energy matters most.
 
 ## Interactive explorer
 
