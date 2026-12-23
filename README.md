@@ -242,3 +242,8 @@ validate.py
 - H. D. Curtis, *Orbital Mechanics for Engineering Students*, Elsevier.
 - E. W. Lemmon, M. O. McLinden and D. G. Friend, *Thermophysical Properties of Fluid Systems*, NIST Chemistry WebBook, SRD 69.
 - W. C. Reynolds, *Thermodynamic Properties in SI*, Stanford University, 1979.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The thermochemical data from NASA CEA (Apache 2.0) and Cantera keep their own
+licences, and so does three.js.
