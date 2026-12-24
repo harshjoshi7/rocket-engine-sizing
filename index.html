@@ -44,6 +44,9 @@
   .tag span { display: block; color: var(--muted); font: 11px var(--mono); }
   .tag.left { transform: translate(-100%, -50%); }
 
+  #no3d { position: fixed; inset: 45% 24px auto; margin: 0; text-align: center; color: var(--ink); font-size: 14px; }
+  @media (min-width: 900px) { #no3d { left: 356px; } }
+
   /* panel: same construction as the 6-DOF simulator */
   #panel { position: fixed; top: 12px; left: 12px; width: 320px; max-height: calc(100vh - 24px); overflow: auto; background: var(--panel);
     backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; scrollbar-width: thin; scrollbar-color: #33435a transparent; }
@@ -151,6 +154,7 @@
 <body>
 <canvas id="view" aria-label="3D view of the launcher or thrust chamber"></canvas>
 <div id="tags"><svg></svg></div>
+<p id="no3d" role="status" hidden>This browser cannot show the 3D view (WebGL is off). The numbers in the panel still work.</p>
 
 <div id="panel">
   <header>
