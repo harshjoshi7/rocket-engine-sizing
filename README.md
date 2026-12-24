@@ -12,20 +12,20 @@ Every model is checked against published reference values or closed-form solutio
 
 It complements my [De Laval nozzle simulator](https://harshjoshi7.github.io/de-laval-nozzle-simulator/), which solves the quasi-1D flow inside a nozzle. This suite does not re-solve nozzle flow. It answers the system-level questions: which mixture ratio, what chamber pressure, how large a throat, how much turbine power, how much propellant and structure.
 
-**Interactive 3D explorer:** https://harshjoshi7.github.io/rocket-engine-sizing/. Change
-propellants, mixture ratio, chamber pressure, area ratio, thrust and mission inputs, and
-three views update live:
+**Live page:** https://harshjoshi7.github.io/rocket-engine-sizing/. The launcher lies on its side,
+drawn to scale from the sized design. Drag a white bar on it to change the mixture ratios, the payload
+or the width, or use the inputs under each stage. The page also opens three 3D views:
 
-- the two-stage vehicle, drawn to scale with its tanks;
+- the launcher on its pad, with the skin cut away to show the tanks;
 - a cut-away of either thrust chamber, coloured by equilibrium gas temperature, with the
   plume at any altitude;
 - a vertical launch, flown with the sized engines, with a flight display (mission clock,
   altitude, speed, acceleration, thrust, mass, propellant left, staging events and an
   altitude-time plot).
 
-Press `H` in the explorer for the keyboard controls (`1`-`3` views, `X` cutaway, `L` launch).
+Keys: `1`, `2` and `3` open the views, `X` cuts the skin away, `L` launches, `R` resets the launch and `Esc` closes the 3D view.
 
-![Explorer: the study vehicle, to scale](results/explorer_vehicle.png)
+![The page: the study launcher on its side, to scale, with the inputs under each stage](results/explorer_vehicle.png)
 
 ## Quick start
 
@@ -220,7 +220,8 @@ rocketsizing/
   report.py          markdown report and plots
   __main__.py        command-line interface
 tools/make_tables.py equilibrium tables for the browser explorer
-web/                 interactive 3D explorer (Three.js): index.html, js/rocket.js (port), js/app.js
+web/                 the live page (Three.js): index.html, js/rocket.js (port), js/drawing.js (the
+                     launcher on its side), js/app.js; fonts/ holds Saira (SIL Open Font License)
 tests/js/            browser port vs exact Python (check_port.mjs, reference.json);
                      launch snapshot, mass balance, step convergence, infeasible inputs (check_launch.mjs)
 configs/             design inputs

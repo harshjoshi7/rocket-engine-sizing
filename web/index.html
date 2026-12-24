@@ -13,7 +13,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 C20 8 20 18 19 24 H13 C12 18 12 8 16 2Z' fill='%23eef3f8'/><path d='M14 25 L16 31 L18 25Z' fill='%23ffd84d'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 C20 8 20 18 19 24 H13 C12 18 12 8 16 2Z' fill='%23ff5a1f'/><path d='M14 25 L16 31 L18 25Z' fill='%23ffd84d'/></svg>">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -26,219 +26,201 @@
 } }
 </script>
 <style>
-  :root { --ink: #eef3f8; --muted: #9fb3c8; --panel: rgba(12, 17, 25, 0.74); --line: rgba(255,255,255,0.12); --accent: #ffd84d;
-          --ok: #7ee2a0; --warn: #ffb454; --bad: #ff8a7a; --field: #18212e; --btn: #1c2735; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  @font-face { font-family: Saira; font-weight: 400; src: url(fonts/saira-latin-400-normal.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: Saira; font-weight: 700; src: url(fonts/saira-latin-700-normal.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: "Saira Extra Condensed"; font-weight: 800; src: url(fonts/saira-extra-condensed-latin-800-normal.woff2) format("woff2"); font-display: swap; }
+  :root { --ink: #151515; --orange: #ff5a1f; --big: "Saira Extra Condensed", "Arial Narrow", Impact, sans-serif; --pad: clamp(18px, 4vw, 50px); }
   * { box-sizing: border-box; }
+  html { background: #fff; }
+  body { margin: 0; color: var(--ink); background: var(--orange); font: 17px/1.35 Saira, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  ::selection { background: rgba(255,216,77,.35); color: #fff; }
-  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  h1, h2 { margin: 0; font-family: var(--big); font-weight: 800; }
+  h2 { font-size: 36px; line-height: 1; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a, .link { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .link { border: 0; background: none; padding: 6px 0; font-weight: 700; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .white :focus-visible, .white:focus-visible { outline-color: var(--orange); }
+
+  #top { padding: clamp(16px, 2.6vw, 32px) var(--pad) 28px; max-width: 1500px; margin: 0 auto; }
+  #top h1 { font-size: clamp(46px, 7.2vw, 100px); line-height: 0.92; text-wrap: balance; }
+  #say { margin: 10px 0 0; max-width: 72ch; }
+  #say.bad { max-width: none; padding: 10px 14px; background: var(--ink); color: #fff; }
+  #ship { display: block; width: 100%; margin-top: 22px; touch-action: pan-y; }
+  #ship .tank { font-family: var(--big); font-weight: 800; }
+  #ship .dim { font-weight: 700; font-size: 18px; }
+  #ship .side { font-size: 17px; } #ship .side.dim { font-weight: 700; }
+  #ship .bar { touch-action: none; outline: none; }
+  #ship .bar:hover rect + rect, #ship .bar.on rect + rect { fill: var(--ink); }
+  #ship .bar:focus-visible rect + rect { stroke: #fff; fill: var(--ink); }
+
+  #cols { display: grid; grid-template-columns: 40fr 40fr 26fr; gap: 0 clamp(20px, 3vw, 44px); margin-top: 6px; }
+  #cols > section { border-top: 8px solid var(--ink); padding-top: 12px; min-width: 0; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+  .pick { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; border-bottom: 2px solid var(--ink); }
+  .pick select { border: 0; background: none; font-weight: 700; text-align: right; max-width: 68%; padding: 6px 0; cursor: pointer; }
+  .pick select option { background: #fff; }
+  /* an input is a table row whose rule is the slider */
+  .sl { position: relative; padding: 9px 0 0; }
+  .sl label { display: flex; justify-content: space-between; gap: 12px; }
+  .sl label span { font-weight: 700; white-space: nowrap; }
+  .sl input { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: -3px 0 -11px; background: none; cursor: ew-resize; }
+  .sl input::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
+  .sl input::-moz-range-track { height: 2px; background: var(--ink); }
+  .sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 22px; margin-top: -10px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .sl input::-moz-range-thumb { width: 6px; height: 18px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .sl input:hover::-webkit-slider-thumb, .sl input:active::-webkit-slider-thumb { background: var(--ink); }
+  .facts { margin: 16px 0 0; }
+  .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+  .facts dt { min-width: 0; } .facts dd { margin: 0; font-weight: 700; text-align: right; white-space: nowrap; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+
+  #sum { position: sticky; bottom: 0; z-index: 2; background: #fff; display: flex; align-items: center; gap: clamp(18px, 4.4vw, 64px); padding: 16px max(var(--pad), calc((100vw - 1500px) / 2 + var(--pad))); }
+  #sum p { margin: 0; line-height: 1.2; }
+  #sum b { display: block; font: 800 clamp(34px, 5vw, 68px)/0.95 var(--big); white-space: nowrap; }
+  #launch { margin-left: auto; padding: 14px 44px; border: 0; background: var(--ink); color: #fff; font: 800 clamp(28px, 3.4vw, 46px)/1.1 var(--big); white-space: nowrap; }
+  #launch:hover { background: #3a3a3a; } #launch:disabled { background: #b9b9b9; cursor: not-allowed; }
+
+  #more { background: #fff; padding: 30px max(var(--pad), calc((100vw - 1500px) / 2 + var(--pad))) 50px; border-top: 2px solid var(--ink); }
+  #more table { border-collapse: collapse; width: 100%; max-width: 860px; margin: 12px 0 26px; }
+  #more td, #more th { padding: 6px 0 6px 16px; border-top: 1px solid var(--ink); text-align: right; font-weight: 400; }
+  #more td + td, #more th { white-space: nowrap; }
+  #more td:first-child, #more th:first-child { text-align: left; padding-left: 0; }
+  #more th { border-top: 0; font-weight: 700; }
+  #more p { max-width: 74ch; }
+
+  /* the 3D view covers the page while it is open */
+  #three { position: fixed; inset: 0; z-index: 10; background: #151515; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+  #scene { position: relative; flex: 1; min-height: 0; }
+  #view { position: absolute; display: block; width: 100%; height: 100%; touch-action: none; }
+  #three .bar3 { position: absolute; z-index: 2; left: 0; top: 0; display: flex; flex-wrap: wrap; }
+  #three .bar3 button { border: 0; background: #fff; color: var(--ink); padding: 11px 18px; min-height: 46px; }
+  #three .bar3 button.on { background: var(--orange); font-weight: 700; }
+  #three .bar3 #back { background: var(--ink); color: #fff; font-weight: 700; }
+  #no3d { position: absolute; left: 24px; top: 90px; max-width: 46ch; background: #fff; color: var(--ink); padding: 12px 16px; margin: 0; }
+  #tags { position: absolute; inset: 0; pointer-events: none; }
   #tags svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #tags line { stroke: rgba(238,243,248,.55); stroke-width: 1; }
-  #tags circle { fill: var(--ink); }
-  .tag { position: absolute; transform: translateY(-50%); white-space: nowrap; background: rgba(10,14,21,.72); backdrop-filter: blur(6px);
-         border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px 4px; font-size: 11.5px; line-height: 1.3; }
-  .tag b { font-weight: 600; display: flex; align-items: center; gap: 6px; }
-  .tag i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
-  .tag span { display: block; color: var(--muted); font: 11px var(--mono); }
-  .tag.left { transform: translate(-100%, -50%); }
+  #tags line { stroke: var(--ink); stroke-width: 2; } #tags circle { fill: var(--ink); }
+  #three.dark #tags line { stroke: #fff; } #three.dark #tags circle { fill: #fff; }
+  .tag { position: absolute; transform: translateY(-50%); background: #fff; color: var(--ink); padding: 5px 10px; line-height: 1.25; white-space: nowrap; }
+  .tag b, .tag span { display: block; } .tag span { font-size: 15px; }
+  #altRow { position: absolute; left: 24px; bottom: 24px; width: min(430px, calc(100% - 48px)); background: var(--orange); color: var(--ink); padding: 10px 16px 14px; }
+  #altRow p { margin: 14px 0 0; }
+  .legend { height: 12px; margin-top: 14px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); }
+  .legend-l { display: flex; justify-content: space-between; font-size: 15px; }
+  #xrayRow { position: absolute; left: 24px; top: 64px; background: #fff; color: var(--ink); padding: 8px 14px; display: flex; gap: 9px; align-items: center; cursor: pointer; }
+  #xrayRow input { width: 18px; height: 18px; accent-color: var(--orange); }
+  #fd { display: flex; align-items: stretch; background: var(--orange); color: var(--ink); }
+  #fd .go { display: flex; }
+  #fd .go button { border: 0; background: var(--ink); color: #fff; font: 800 36px/1 var(--big); padding: 14px 32px; white-space: nowrap; }
+  #tele { display: flex; flex-wrap: wrap; gap: 4px clamp(14px, 2.2vw, 36px); padding: 12px 24px; align-items: center; flex: 1; }
+  #tele div { min-width: 76px; }
+  #tele b { display: block; font: 800 40px/1 var(--big); white-space: nowrap; } #tele em { font-style: normal; font-size: 0.55em; margin-left: 4px; }
+  #tele small { font-size: 15px; }
+  #plot { width: 250px; height: 104px; margin: 8px 20px; align-self: center; }
+  .fuel { align-self: center; width: 170px; font-size: 15px; }
+  .fuel div { height: 14px; border: 2px solid var(--ink); background: #fff; margin-bottom: 4px; } .fuel i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+  #events { position: absolute; right: 0; top: 0; background: #fff; color: var(--ink); max-width: 420px; }
+  #events div { padding: 6px 16px; } #events .now { font-weight: 700; }
 
-  #no3d { position: fixed; inset: 45% 24px auto; margin: 0; text-align: center; color: var(--ink); font-size: 14px; }
-  @media (min-width: 900px) { #no3d { left: 356px; } }
-
-  /* panel: same construction as the 6-DOF simulator */
-  #panel { position: fixed; top: 12px; left: 12px; width: 320px; max-height: calc(100vh - 24px); overflow: auto; background: var(--panel);
-    backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; scrollbar-width: thin; scrollbar-color: #33435a transparent; }
-  #panel.collapsed > :not(header) { display: none; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  h1 { font-size: 15px; margin: 0; letter-spacing: .2px; }
-  h1 small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
-  #panelToggle { flex: none; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; width: 28px; height: 28px; cursor: pointer; }
-  .lab, .sl label { display: block; color: var(--muted); font-size: 11px; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .5px; }
-  .sl label { margin: 9px 0 3px; }
-  .sl label span, .lab span { float: right; color: var(--ink); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  select, input[type=range] { width: 100%; }
-  select { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; }
-  input[type=range] { accent-color: var(--accent); margin: 2px 0 0; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  button.b { flex: 1; background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; cursor: pointer; font: inherit; white-space: nowrap; }
-  button.b:hover { background: #26344a; }
-  button.b.on { border-color: var(--accent); color: var(--accent); }
-  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  kbd { background: #243246; border: 1px solid #3a4c66; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 600 11px var(--mono); color: var(--ink); }
-  button.b kbd { margin-left: 4px; }
-
-  /* key numbers: instrument-style readouts */
-  .ro { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
-  .ro div { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
-  .ro small { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; }
-  .ro b { font: 600 14px var(--mono); }
-  .ro b em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 3px; }
-  .grid3, .grid2 { display: grid; gap: 3px 10px; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
-  .grid3 { grid-template-columns: 1fr auto auto; }
-  .grid2 { grid-template-columns: 1fr auto; }
-  .grid3 div:nth-child(3n+1), .grid2 div:nth-child(odd) { color: var(--muted); }
-  .grid3 div:nth-child(-n+3) { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; }
-  #out.stale, .ro.stale { opacity: .45; }
-  .badge { margin-top: 10px; padding: 7px 9px; border-radius: 7px; font-size: 12px; display: flex; gap: 7px; align-items: flex-start; }
-  .badge svg { flex: none; margin-top: 1px; }
-  .badge.ok { background: rgba(126,226,160,.09); color: var(--ok); border: 1px solid rgba(126,226,160,.3); }
-  .badge.warn { background: rgba(255,180,84,.1); color: var(--warn); border: 1px solid rgba(255,180,84,.35); }
-  details { border-top: 1px solid var(--line); margin-top: 12px; }
-  summary { cursor: pointer; list-style: none; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; padding: 10px 0 0; display: flex; justify-content: space-between; }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; font: 600 13px var(--mono); }
-  details[open] summary::after { content: "\2212"; }
-  details .row { margin-top: 8px; }
-  .chk { display: flex; gap: 7px; align-items: center; font-size: 12px; margin: 8px 0 0; color: var(--ink); text-transform: none; letter-spacing: 0; cursor: pointer; }
-  .chk input { accent-color: var(--accent); margin: 0; }
-  .legend { height: 8px; border-radius: 3px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); margin-top: 8px; }
-  .legend-l { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 2px; }
-  .note { color: var(--muted); font-size: 11.5px; margin-top: 10px; }
-  .note code { font: 11px var(--mono); }
-  a { color: #8cc8ff; text-underline-offset: 2px; }
-  .pending { margin: 8px 0 0; padding: 7px 9px; border-radius: 7px; font-size: 12px; background: rgba(255,180,84,.1); color: var(--warn); border: 1px solid rgba(255,180,84,.35); }
-
-  /* flight display: bottom centre, like the simulator's instrument strip */
-  #fd { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: stretch; }
-  #fd .box { background: var(--panel); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  body.pp #fd { left: calc(50% + 166px); }
-  #fd .go { display: flex; flex-direction: column; gap: 6px; justify-content: center; min-width: 130px; }
-  #fd.flying .go { min-width: 0; }
-  #fd.flying #launch { display: none; }
-  #fd .go button.b { flex: none; }
-  #launch { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  #launch:disabled { opacity: .45; cursor: default; }
-  .tele { display: grid; grid-template-columns: repeat(3, auto); gap: 2px 16px; align-content: center; font: 12px var(--mono); }
-  .tele small { color: var(--muted); font-family: system-ui, "Segoe UI", sans-serif; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; display: block; }
-  .tele b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .tele b em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 3px; }
-  .bars { display: grid; grid-template-columns: auto 90px; gap: 5px 8px; align-items: center; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-top: 6px; }
-  .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
-  #plot { width: 220px; height: 92px; display: block; }
-  #events { font: 11px var(--mono); color: var(--muted); min-width: 190px; }
-  #events div { white-space: nowrap; }
-  #events div.now { color: var(--ink); }
-  #fd .live { display: none; }
-  #fd.flying .live { display: block; }
-  #fd.flying .tele.live { display: grid; }
-  #fd .pre { display: grid; }
-  #fd.flying .pre { display: none; }
-
-  #view-chip { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--panel); backdrop-filter: blur(10px);
-               border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 12px; display: none; }
-  #view-chip.show { display: block; }
-  #view-chip.bad { color: var(--bad); border-color: rgba(255,138,122,.4); }
-  #hint { position: fixed; right: 12px; top: 12px; color: var(--muted); font-size: 11px; background: var(--panel); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; }
-
-  #help { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,8,14,0.6); z-index: 20; }
-  #help.open { display: flex; }
-  #help .card { background: #121a26; border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; max-width: 600px; max-height: 90vh; overflow: auto; }
-  #help h2 { margin: 0 0 12px; font-size: 17px; }
-  #help table { border-collapse: collapse; width: 100%; }
-  #help td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  #help td:first-child { white-space: nowrap; }
-
-  @media (max-width: 899px) {
-    #panel { width: auto; right: 12px; max-height: 56vh; top: auto; bottom: 12px; }
-    #fd { top: 12px; bottom: auto; left: 12px; right: 12px; transform: none; flex-wrap: wrap; }
-    #fd .box.plotbox, #fd .box.evbox, #hint { display: none !important; }
-    #fd .go { min-width: 0; flex: 1 1 100%; flex-direction: row; } #fd .box.pre { flex: 1 1 100%; } #fd .go button.b { flex: 1; }
-    .tag { font-size: 11px; } .tag span { font-size: 10px; }
-    #view-chip { top: auto; bottom: calc(56vh + 24px); }
+  @media (max-width: 900px) {
+    #cols { grid-template-columns: minmax(0, 1fr); } #cols > section { margin-bottom: 30px; }
+    #fd { flex-wrap: wrap; } #plot { width: calc(50% - 40px); min-width: 170px; margin: 8px 12px; } .fuel { width: calc(50% - 28px); min-width: 130px; }
+    #tele { flex: 1 0 100%; } .fuel { margin-left: 16px; } #fd .go { width: 100%; } #fd .go button { flex: 1; }
+  }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    #sum { gap: 16px; padding: 10px 16px; } #sum b { font-size: 30px; } #sum p { font-size: 13px; } #sum .xtra { display: none; }
+    #launch { padding: 10px 18px; font-size: 26px; }
+    #tele { padding: 10px 16px; gap: 6px 18px; } #tele div { min-width: 27%; } #tele b { font-size: 28px; }
+    #three.flying .bar3 [data-view] { display: none; }
+    #events { top: 46px; left: 0; right: auto; max-width: 100%; font-size: 14px; }
+    #three .bar3 button { padding: 8px 12px; font-size: 15px; } #three .bar3 { max-width: 100%; }
+    #xrayRow { top: 104px; left: 12px; } #altRow { left: 12px; bottom: 12px; width: calc(100% - 24px); }
+    #more { font-size: 15px; } .tag { font-size: 13px; padding: 3px 7px; } .tag span { font-size: 12px; }
   }
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="3D view of the launcher or thrust chamber"></canvas>
-<div id="tags"><svg></svg></div>
-<p id="no3d" role="status" hidden>This browser cannot show the 3D view (WebGL is off). The numbers in the panel still work.</p>
-
-<div id="panel">
-  <header>
-    <h1>Rocket engine and launcher sizing<small>Chemical equilibrium, engine cycles, tanks and optimal staging, live</small></h1>
-    <button id="panelToggle" title="Collapse panel" aria-label="Collapse panel">&#8801;</button>
-  </header>
-
-  <div class="lab">View</div>
-  <div class="row">
-    <button class="b" data-view="vehicle">Launcher <kbd>1</kbd></button>
-    <button class="b" data-view="upper">Upper <kbd>2</kbd></button>
-    <button class="b" data-view="booster">Stage 1 <kbd>3</kbd></button>
+<main>
+<div id="top">
+  <h1 id="title">Rocket engine and launcher sizing</h1>
+  <p id="say" role="status">Loading the engine tables.</p>
+  <svg id="ship" role="group" aria-label="The launcher drawn to scale on its side, with its tanks and engines" height="180"></svg>
+  <div id="cols">
+    <section aria-labelledby="h1st">
+      <div class="top"><h2 id="h1st">Stage 1</h2><button class="link" data-open="booster">See inside the engine</button></div>
+      <div class="pick"><label for="boosterPair">Propellants</label><select id="boosterPair"></select></div>
+      <div id="boosterSl"></div>
+      <div class="pick"><label for="cycle1Sel">Engine cycle</label><select id="cycle1Sel"><option value="gg">Gas generator</option><option value="closed">Closed cycle, no loss</option></select></div>
+      <div id="cycle1Sl"></div>
+      <dl class="facts" id="f1"></dl>
+    </section>
+    <section aria-labelledby="h2nd">
+      <div class="top"><h2 id="h2nd">Stage 2</h2><button class="link" data-open="upper">See inside the engine</button></div>
+      <div class="pick"><label for="upperPair">Propellants</label><select id="upperPair"></select></div>
+      <div id="upperSl"></div>
+      <div class="pick"><label for="cycleSel">Engine cycle</label><select id="cycleSel"><option value="gg">Gas generator</option><option value="sc">Staged combustion, no loss</option></select></div>
+      <div id="cycleSl"></div>
+      <dl class="facts" id="f2"></dl>
+    </section>
+    <section aria-labelledby="hpay">
+      <div class="top"><h2 id="hpay">Payload</h2></div>
+      <div id="missionSl"></div>
+      <dl class="facts" id="f3"></dl>
+      <button class="link" data-open="vehicle">See the launcher in 3D</button><br>
+      <button class="link" id="resetAll">Back to the study launcher</button>
+    </section>
   </div>
-  <label class="chk" id="xrayRow"><input type="checkbox" id="xray" checked>Cutaway: show the tanks inside <kbd>X</kbd></label>
+</div>
+<div id="sum" class="white">
+  <p><b id="k1">--</b>on the pad</p>
+  <p><b id="k2">--</b>of that is payload</p>
+  <p class="xtra"><b id="k3">--</b>thrust to weight at lift-off</p>
+  <button id="launch">Launch it</button>
+</div>
+<div id="more" class="white">
+  <h2>Every figure for both stages</h2>
+  <table id="out"></table>
+  <h2>Where the numbers come from</h2>
+  <p>The engine performance is shifting chemical equilibrium (NASA Glenn data, Cantera), checked against NASA CEA. It is
+    computed beforehand on grids and interpolated on this page, within 0.2 % of the exact values; the study launcher matches to 1e-5.
+    Sizing, engine cycles, tanks and staging are line-by-line ports of the Python models.</p>
+  <p>These parts are only drawn: the chamber contour (assumed L*, contraction ratio 2.5, 80 % bell with 30&deg; and 8&deg; wall angles),
+    the plume shape, the launch site, and the launch itself, which is a straight climb without drag. The stage 1 tanks assume
+    RP-1 at 810 kg/m&sup3;.</p>
+  <p>Keys: <b>1</b>, <b>2</b> and <b>3</b> open the launcher, the stage 2 engine and the stage 1 engine in 3D, <b>X</b> cuts the skin away,
+    <b>L</b> launches, <b>R</b> resets the launch and <b>Esc</b> closes the 3D view.</p>
+  <p><a href="https://github.com/harshjoshi7/rocket-engine-sizing">Source code and validation</a></p>
+</div>
+</main>
+
+<div id="three" role="dialog" aria-modal="true" aria-label="3D view" hidden>
+  <div id="scene">
+  <canvas id="view" aria-label="3D view of the launcher or thrust chamber"></canvas>
+  <div id="tags"><svg></svg></div>
+  <p id="no3d" role="status" hidden>This browser cannot show the 3D view because WebGL is off. The launch figures below still run, and the drawing on the page works without it.</p>
+  <div class="bar3">
+    <button id="back">Close</button>
+    <button data-view="vehicle">Launcher</button>
+    <button data-view="upper">Stage 2 engine</button>
+    <button data-view="booster">Stage 1 engine</button>
+  </div>
+  <label id="xrayRow"><input type="checkbox" id="xray" checked>Show the tanks inside</label>
   <div id="altRow" hidden>
-    <div class="sl"><label for="alt">Altitude (ambient pressure)<span id="altV">0 km</span></label><input type="range" id="alt" min="0" max="80" step="0.5" value="0"></div>
-    <div class="legend"></div><div class="legend-l"><span>300 K</span><span>Gas temperature (equilibrium)</span><span>3800 K</span></div>
-    <div id="altOut" class="note"></div>
+    <div class="sl"><label for="alt">Altitude<span id="altV">0 km</span></label><input type="range" id="alt" min="0" max="80" step="0.5" value="0"></div>
+    <p id="altOut"></p>
+    <div class="legend"></div><div class="legend-l"><span>300 K</span><span>gas temperature</span><span>3800 K</span></div>
   </div>
-
-  <div class="lab">Launcher</div>
-  <div class="pending" hidden>Design changed during the launch. The numbers and the vehicle still show the launched design; press Reset to apply the change.</div>
-  <div class="ro" id="key"></div>
-  <div id="warn" class="badge"></div>
-
-  <details><summary>Engine performance</summary><div id="out" class="grid3"></div></details>
-  <details open><summary>Upper-stage engine</summary>
-    <div class="row"><select id="upperPair" aria-label="Upper-stage propellants"></select></div>
-    <div id="upperSl"></div></details>
-  <details><summary>Stage-1 engines</summary>
-    <div class="row"><select id="boosterPair" aria-label="Stage-1 propellants"></select></div>
-    <div id="boosterSl"></div>
-    <div class="sl"><label for="cycle1Sel">Engine cycle</label>
-      <select id="cycle1Sel"><option value="gg">Gas generator (turbine flow dumped)</option><option value="closed">Closed cycle (no loss)</option></select></div>
-    <div id="cyc1" class="grid2"></div></details>
-  <details><summary>Upper-stage turbopump cycle</summary>
-    <div class="sl"><label for="cycleSel">Isp used for staging</label>
-      <select id="cycleSel"><option value="gg">Gas generator (turbine flow dumped)</option><option value="sc">Staged combustion (no loss)</option></select></div>
-    <div id="cycleSl"></div><div id="cyc" class="grid2"></div></details>
-  <details open><summary>Mission and vehicle</summary>
-    <div id="missionSl"></div><div id="mis" class="grid2"></div></details>
-  <div class="row" style="margin-top:14px"><button class="b" id="resetAll">Reset to study case</button><button class="b" id="helpBtn">Controls <kbd>H</kbd></button></div>
-
-  <div class="note">
-    Performance: shifting chemical equilibrium (NASA Glenn data, Cantera), validated against NASA CEA, pre-computed on grids
-    and interpolated here (within 0.2 % of exact values; the reference design matches to 1e-5, <code>tests/js/check_port.mjs</code>).
-    Sizing, cycles, tanks and staging are line-by-line ports of the Python models.
-    Drawn only: chamber contour (assumed L*, contraction ratio 2.5, 80 % bell with 30&deg;/8&deg; wall angles), plume shape,
-    stage-1 tanks (RP-1 density assumed 810 kg/m&sup3;), the launch site and the launch animation (vertical, no drag).
-    <br><a href="https://github.com/harshjoshi7/rocket-engine-sizing">Source and validation</a>
+  <div id="events" role="status" hidden></div>
   </div>
-</div>
-
-<div id="fd">
-  <div class="box go">
-    <button class="b" id="launch">Launch <kbd>L</kbd></button>
-    <button class="b" id="resetLaunch">Reset <kbd>R</kbd></button>
-  </div>
-  <div class="box tele pre" id="pre"></div>
-  <div class="box live">
-    <div class="tele live" id="tele"></div>
-    <div class="bars"><span>Stage 1</span><div class="bar"><i id="bar1"></i></div><span>Stage 2</span><div class="bar"><i id="bar2"></i></div></div>
-  </div>
-  <div class="box live plotbox"><canvas id="plot" width="440" height="184" aria-label="Altitude against time"></canvas></div>
-  <div class="box live evbox"><div id="events"></div></div>
-</div>
-<div id="launchOut" hidden></div>
-<div id="view-chip"></div>
-<div id="hint">Drag to orbit &middot; scroll to zoom &middot; right-drag to pan</div>
-
-<div id="help" role="dialog" aria-modal="true" aria-labelledby="helpT">
-  <div class="card">
-    <h2 id="helpT">Controls</h2>
-    <table>
-      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Launcher, upper-stage engine, stage-1 engine</td></tr>
-      <tr><td><kbd>X</kbd></td><td>Cutaway of the launcher skin, to see the sized tanks</td></tr>
-      <tr><td><kbd>L</kbd></td><td>Launch: vertical rise at 4&times; speed with the sized engines (illustration: no drag, no pitch-over)</td></tr>
-      <tr><td><kbd>R</kbd></td><td>Reset the launch; changes made during a launch apply here</td></tr>
-      <tr><td><kbd>P</kbd></td><td>Show or hide the panel</td></tr>
-      <tr><td>Mouse</td><td>Drag to orbit, scroll to zoom, right-drag to pan</td></tr>
-      <tr><td><kbd>H</kbd> / <kbd>Esc</kbd></td><td>Show or hide this help</td></tr>
-    </table>
-    <p class="note">Engine views: the half-section is coloured by the equilibrium gas temperature at each local area ratio; the
-      altitude slider sets the ambient pressure, which shapes the plume and the expansion state.</p>
+  <div id="fd">
+    <div class="go"><button id="fly">Launch it</button><button id="resetLaunch" hidden>Reset</button></div>
+    <div id="tele"></div>
+    <div class="fuel" hidden>Stage 1 propellant<div><i id="bar1"></i></div>Stage 2 propellant<div><i id="bar2"></i></div></div>
+    <canvas id="plot" width="500" height="208" aria-label="Altitude against time" hidden></canvas>
   </div>
 </div>
 <script type="module" src="js/app.js"></script>

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Tables, design, G0, pressureAt, FLUID } from "./rocket.js";
+import { stations, Drawing } from "./drawing.js";
 import { launchConfig, createLaunch, advanceLaunch } from "./launch.js";
 
 const $ = id => document.getElementById(id);
@@ -24,7 +25,7 @@ const S = {
   upper: { ...C.upper_engine, pair: pairOf(C.upper_engine) },
   booster: { ...C.booster_engine, pair: pairOf(C.booster_engine) },
   cycle: { ...C.cycle }, staging: { ...C.staging, eps_struct: [...C.staging.eps_struct] }, tanks: { ...C.tanks },
-  nBooster: 1, view: "vehicle", alt: 0, xray: true, dirty: true, d: null, err: null, launch: null,
+  nBooster: 1, view: "vehicle", alt: 0, xray: true, dirty: true, d: null, err: null, launch: null, open: false,
 };
 
 // ------------------------------------------------------------------ renderer, camera, lights
@@ -35,7 +36,7 @@ try {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.localClippingEnabled = true;
-} catch { $("no3d").hidden = false; $("tags").hidden = true; $("hint").hidden = true; }
+} catch { $("no3d").hidden = false; $("tags").hidden = true; }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2e6);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495;
@@ -45,7 +46,7 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); scene.add(sun, sun.target
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 const glow = new THREE.PointLight(0xff9a4a, 0, 0, 2); scene.add(glow);          // exhaust light on the pad during a launch
 const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
-const HORIZON = srgb(0.74, 0.81, 0.88), SPACE_FOG = srgb(0.02, 0.03, 0.06), STUDIO = new THREE.Color("#0b1020");
+const HORIZON = srgb(0.74, 0.81, 0.88), SPACE_FOG = srgb(0.02, 0.03, 0.06), STUDIO = new THREE.Color("#151515");
 
 // ------------------------------------------------------------------ sky: gradient dome that fades to space with altitude
 const skyMat = new THREE.ShaderMaterial({
@@ -326,9 +327,6 @@ function buildEngineView(which) {
   tag(`Chamber ${fmt(eng.Tc)} K`, `${fmt(spec.pc / 1e5, 0)} bar, Dc ${fmt(2 * c.Rc, 2)} m`, c.Lcyl * 0.5, c.Rc);
   tag(`Throat ${fmt(tb.throatT(spec.pair, spec.of, spec.pc))} K`, `Dt ${fmt(2 * c.Rt, 3)} m`, c.xt, c.Rt);
   tag(`Exit ${fmt(eng.perf.Te)} K`, `${fmt(eng.pe / 1e3, 2)} kPa, De ${fmt(2 * c.Re, 2)} m, Ae/At ${fmt(spec.eps, 0)}`, c.xe, c.Re);
-  const st = expansionState(pa, eng.pe);
-  $("view-chip").textContent = `${S.alt > 0 ? fmt(S.alt / 1000, 1) + " km" : "Sea level"}: ambient ${fmt(pa / 1e3, 2)} kPa, ${st.text}`;
-  $("view-chip").classList.toggle("bad", st.bad);
   g.userData = { c, size: c.L };
   return g;
 }
@@ -357,8 +355,7 @@ function buildVehicle() {
   const eb = engineSolid(d.lo, S.booster), cb = eb.userData, Lb = cb.L + cb.Rc * 0.8, n = S.nBooster;
   const ring = n === 1 ? [[0, 0]] : n <= 6 ? Array.from({ length: n }, (_, k) => [Math.cos(2 * Math.PI * k / n), Math.sin(2 * Math.PI * k / n)]) :
     [[0, 0], ...Array.from({ length: n - 1 }, (_, k) => [Math.cos(2 * Math.PI * k / (n - 1)), Math.sin(2 * Math.PI * k / (n - 1))])];
-  const rr = n === 1 ? 0 : Math.max(R - cb.Re * 1.02, cb.Re * 1.05);
-  const fits = n === 1 ? cb.Re <= R * 1.05 : (n <= 6 ? (rr + cb.Re <= R * 1.08 && 2 * rr * Math.sin(Math.PI / n) >= 2 * cb.Re) : (rr + cb.Re <= R * 1.08 && 2 * rr * Math.sin(Math.PI / (n - 1)) >= 2 * cb.Re && rr >= 2 * cb.Re));
+  const { rr, fits } = S.st;
   const plumes = [];
   ring.forEach(([cx, cz]) => {
     const e = n === 1 ? eb : engineSolid(d.lo, S.booster);
@@ -394,15 +391,22 @@ function buildVehicle() {
   const fair = new THREE.Mesh(new THREE.LatheGeometry(prof, 72), white); fair.position.y = y; fair.castShadow = true; upper.add(fair);
   const pl = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.55, R * 0.7, R * 1.1, 32), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
   pl.position.y = y + R * 0.7; upper.add(pl);
-  addTag(upper, new THREE.Vector3(0, y + R * 0.7, 0), `Payload ${fmt(S.staging.payload / 1000, 1)} t`, null, "#e8c766", Rs);
+  addTag(upper, new THREE.Vector3(0, y + R * 0.7, 0), `Payload ${fmt(S.staging.payload / 1000, 1)} t`, null, null, Rs);
   y += fh;
   g.userData = { H: y, Lb, R, ringR: rr + cb.Re, plumes, upper, upperPlume: pu, sepY, fits, size: y };
   return g;
 }
 
 // ------------------------------------------------------------------ rebuild
+function layout(d) { return stations(S, d, contour(d.lo, S.booster), contour(d.up, S.upper)); }
 function rebuild() {
-  try { S.d = design(tb, S); S.err = null; } catch (e) { S.d = null; S.err = e.message; }
+  try { S.d = design(tb, S); S.st = layout(S.d); S.err = null; } catch (e) { S.d = S.st = null; S.err = e.message; }
+  S.stale3d = true;
+  updatePanel();
+  if (S.open) rebuild3d();
+}
+function rebuild3d() {
+  S.stale3d = false;
   scene.remove(root); disposeTree(root); clearTags(); root = new THREE.Group(); scene.add(root); root.position.set(0, 0, 0);
   const veh = S.view === "vehicle";
   if (!S.err) {
@@ -419,14 +423,12 @@ function rebuild() {
   }
   site.visible = sky.visible = veh; sun.castShadow = veh;
   scene.fog = veh ? sceneFog : null; scene.background = veh ? null : STUDIO;
-  $("view-chip").classList.toggle("show", !veh && !S.err);
-  updatePanel();
 }
 const sceneFog = scene.fog;
 function frame() {
   const sz = root.userData.size || 10;
   if (S.view === "vehicle") { controls.target.set(0, sz * 0.47, 0); camera.position.set(sz * 0.95, sz * 0.22, sz * 1.8); }
-  else { controls.target.set(sz * 0.3, -sz * 0.75, 0); camera.position.set(sz * 0.75, -sz * 0.45, sz * 2.4); }
+  else { const far = Math.max(2.4, 1.9 / Math.max(0.3, camera.aspect)); controls.target.set(sz * 0.3, -sz * 0.75, 0); camera.position.set(sz * 0.3 + sz * 0.19 * far, -sz * 0.45, sz * far); }
   controls.update(); S.framedFor = S.view;
 }
 function setSpace(f) {
@@ -443,7 +445,8 @@ const mmss = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.
 const eventText = e => e.type === "liftoff" ? "Lift-off" : e.type === "staging" ? `Staging at ${fmt(e.h / 1000, 1)} km` : e.v >= 0 ? `Stage 2 burnout, ${fmt(e.v, 0)} m/s` : `Stage 2 burnout, sinking at ${fmt(-e.v, 0)} m/s: too heavy for its thrust early in a straight-up burn (real launchers pitch over)`;
 function startLaunch() {
   if (S.launch) return;
-  if (S.view !== "vehicle") { S.view = "vehicle"; setView(); }
+  if (S.err || !S.d) return;
+  if (!S.open) openThree("vehicle"); else if (S.view !== "vehicle") setViewTo("vehicle");
   S.dirty = false; rebuild();
   if (S.err || !S.d) return;
   let cfg;
@@ -451,7 +454,7 @@ function startLaunch() {
   S.launch = createLaunch(cfg);
   root.userData.plumes.forEach(p => p.visible = true);
   S.launch.camOff = camera.position.clone().sub(controls.target);
-  $("fd").classList.add("flying"); $("launch").disabled = true;
+  flying(true);
   setCut(false);                                 // the launch is shown with the skin on
 }
 function stepLaunch(dt) {
@@ -468,7 +471,7 @@ function stepLaunch(dt) {
     u.upper.position.y = L.h - L.drop.h;
   }
   glow.position.set(0, Math.max(1, L.phase === 1 ? L.h : 0), 0); glow.intensity = L.phase === 1 ? 2500 * Math.max(0, 1 - L.h / 400) : 0;
-  controls.target.y = L.h + u.H * 0.3; camera.position.copy(controls.target).add(L.camOff);   // vehicle high in frame, plume clear of the flight display
+  controls.target.y = L.h + u.H * 0.4; camera.position.copy(controls.target).add(L.camOff);   // vehicle high in frame, plume clear of the flight display
   setSpace(Math.min(1, L.h / 70000)); sceneFog.near = 500 + L.h; sceneFog.far = 11000 + 4 * L.h;
   const c = L.cfg;
   $("tele").innerHTML = [["T+", mmss(L.t), ""], ["Altitude", fmt(L.h / 1000, 1), "km"], ["Speed", fmt(L.v, 0), "m/s"],
@@ -485,68 +488,71 @@ function drawPlot(L) {
   const cv = $("plot"), g = cv.getContext("2d"), W = cv.width, H = cv.height, k = W / 220, pl = 34 * k, pb = 18 * k, pt = 16 * k, pr = 6 * k;
   const tMax = Math.max(L.tEnd * 1.08, L.t), hMax = Math.max(10000, ...L.trace.map(p => p[1]), L.h) * 1.1;
   g.clearRect(0, 0, W, H); g.textAlign = "left";
-  g.font = `${10.5 * k}px system-ui, Segoe UI, sans-serif`; g.fillStyle = "#9fb3c8"; g.textBaseline = "top";
-  g.fillText("ALTITUDE, KM", 0, 0);
-  g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = k;
+  g.font = `${10.5 * k}px Saira, Segoe UI, sans-serif`; g.fillStyle = "#151515"; g.textBaseline = "top";
+  g.fillText("Altitude, km", 0, 0);
+  g.strokeStyle = "#151515"; g.lineWidth = k;
   g.beginPath(); g.moveTo(pl, pt); g.lineTo(pl, H - pb); g.lineTo(W - pr, H - pb); g.stroke();
   g.textAlign = "right"; g.textBaseline = "middle";
   g.fillText(fmt(hMax / 1000, 0), pl - 4 * k, pt); g.fillText("0", pl - 4 * k, H - pb);
   g.textAlign = "center"; g.textBaseline = "top"; g.fillText(`${fmt(tMax, 0)} s`, W - pr - 14 * k, H - pb + 3 * k);
   const X = t => pl + (W - pl - pr) * t / tMax, Y = hh => H - pb - (H - pb - pt) * hh / hMax;
   if (L.tSep !== undefined) { g.setLineDash([3 * k, 3 * k]); g.beginPath(); g.moveTo(X(L.tSep), pt); g.lineTo(X(L.tSep), H - pb); g.stroke(); g.setLineDash([]); }
-  g.strokeStyle = "#ffd84d"; g.lineWidth = 2 * k; g.lineJoin = "round"; g.beginPath();
+  g.strokeStyle = "#fff"; g.lineWidth = 2 * k; g.lineJoin = "round"; g.beginPath();
   L.trace.forEach(([t, hh], i) => i ? g.lineTo(X(t), Y(hh)) : g.moveTo(X(t), Y(hh))); g.lineTo(X(L.t), Y(L.h)); g.stroke();
-  g.fillStyle = "#ffd84d"; g.beginPath(); g.arc(X(L.t), Y(L.h), 3.5 * k, 0, 7); g.fill();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(X(L.t), Y(L.h), 3.5 * k, 0, 7); g.fill();
 }
 function resetLaunch() {
   S.launch = null; S.dirty = true; S.framedFor = null; setSpace(0); glow.intensity = 0; sceneFog.near = 500; sceneFog.far = 11000;
-  $("fd").classList.remove("flying"); $("launch").disabled = !!S.err;   // the pending rebuild re-checks the design
+  flying(false);
 }
 function setCut(on) { root.traverse(o => { if (o.material?.clipShadows) { o.material.clippingPlanes = on ? [clipPlane] : null; o.material.needsUpdate = true; } }); }
 
-// ------------------------------------------------------------------ panel
+// ------------------------------------------------------------------ inputs
 const RANGE = p => { const o = tb.T.perf[p].of; return [o[0], o[o.length - 1]]; };
 const SL = [
-  ["upper", "of", "O/F (mass)", null, null, 0.05, v => fmt(v, 2)],
+  ["upper", "of", "Oxygen to fuel, by mass", null, null, 0.05, v => fmt(v, 2) + " to 1"],
   ["upper", "pc", "Chamber pressure", 2e6, 25e6, 1e5, v => fmt(v / 1e5, 0) + " bar"],
-  ["upper", "eps", "Area ratio Ae/At", 3, 250, 1, v => fmt(v, 0)],
-  ["upper", "F_vac", "Vacuum thrust", 2e4, 1.5e6, 5e3, v => fmt(v / 1e3, 0) + " kN"],
-  ["booster", "of", "O/F (mass)", null, null, 0.05, v => fmt(v, 2)],
+  ["upper", "eps", "Nozzle area ratio", 3, 250, 1, v => fmt(v, 0)],
+  ["upper", "F_vac", "Thrust in vacuum", 2e4, 1.5e6, 5e3, v => fmt(v / 1e3, 0) + " kN"],
+  ["booster", "of", "Oxygen to fuel, by mass", null, null, 0.05, v => fmt(v, 2) + " to 1"],
   ["booster", "pc", "Chamber pressure", 2e6, 25e6, 1e5, v => fmt(v / 1e5, 0) + " bar"],
-  ["booster", "eps", "Area ratio Ae/At", 3, 60, 0.5, v => fmt(v, 1)],
-  ["booster", "F_vac", "Vacuum thrust per engine", 2e5, 5e6, 1e4, v => fmt(v / 1e6, 2) + " MN"],
-  ["S", "nBooster", "Stage-1 engines", 1, 9, 1, v => fmt(v, 0)],
-  ["cycle", "rp1_gg_of", "RP-1 gas-generator O/F", 0.32, 0.51, 0.001, v => fmt(v, 3)],
-  ["cycle", "gg_of", "Gas-generator O/F", 0.5, 1.6, 0.01, v => fmt(v, 2)],
-  ["cycle", "pb_of", "Preburner O/F (staged combustion)", 0.5, 1.6, 0.01, v => fmt(v, 2)],
+  ["booster", "eps", "Nozzle area ratio", 3, 60, 0.5, v => fmt(v, 1)],
+  ["booster", "F_vac", "Thrust per engine in vacuum", 2e5, 5e6, 1e4, v => fmt(v / 1e6, 2) + " MN"],
+  ["S", "nBooster", "Engines", 1, 9, 1, v => fmt(v, 0)],
+  ["cycle", "rp1_gg_of", "Gas generator mixture", 0.32, 0.51, 0.001, v => fmt(v, 3) + " to 1"],
+  ["eps0", null, "Structure share of the stage", 0.04, 0.16, 0.005, v => fmt(v * 100, 1) + " %"],
+  ["cycle", "gg_of", "Gas generator mixture", 0.5, 1.6, 0.01, v => fmt(v, 2) + " to 1"],
+  ["cycle", "pb_of", "Preburner mixture", 0.5, 1.6, 0.01, v => fmt(v, 2) + " to 1"],
+  ["eps1", null, "Structure share of the stage", 0.05, 0.2, 0.005, v => fmt(v * 100, 1) + " %"],
   ["staging", "payload", "Payload", 500, 25000, 100, v => fmt(v / 1000, 1) + " t"],
-  ["staging", "dv_total", "Total delta-v (incl. losses)", 7500, 11500, 50, v => fmt(v, 0) + " m/s"],
-  ["eps0", null, "Stage 1 structural coefficient", 0.04, 0.16, 0.005, v => fmt(v, 3)],
-  ["eps1", null, "Stage 2 structural coefficient", 0.05, 0.2, 0.005, v => fmt(v, 3)],
-  ["tanks", "radius", "Stage radius", 0.8, 3, 0.05, v => fmt(v, 2) + " m"],
+  ["staging", "dv_total", "Delta-v with losses", 7500, 11500, 50, v => fmt(v, 0) + " m/s"],
+  ["tanks", "radius", "Radius", 0.8, 3, 0.05, v => fmt(v, 2) + " m"],
 ];
 const obj = g => g === "S" ? S : S[g];
 const get = (g, k) => g === "eps0" ? S.staging.eps_struct[0] : g === "eps1" ? S.staging.eps_struct[1] : obj(g)[k];
 const set = (g, k, v) => { if (g === "eps0") S.staging.eps_struct[0] = v; else if (g === "eps1") S.staging.eps_struct[1] = v; else obj(g)[k] = v; };
-const BOX = { upper: "upperSl", booster: "boosterSl", S: "boosterSl", cycle: "cycleSl", staging: "missionSl", eps0: "missionSl", eps1: "missionSl", tanks: "missionSl" };
-const inputs = [];
+const BOX = { upper: "upperSl", booster: "boosterSl", S: "boosterSl", cycle: "cycleSl", staging: "missionSl", eps0: "cycle1Sl", eps1: "cycleSl", tanks: "missionSl" };
+const inputs = [], textOf = {};
 for (const [g, k, name, lo, hi, step, f] of SL) {
   const row = document.createElement("div"); row.className = "sl";
   const id = `s_${g}_${k}`;
   row.innerHTML = `<label for="${id}">${name}<span></span></label><input type="range" id="${id}" step="${step}">`;
-  $(k === "rp1_gg_of" ? "boosterSl" : BOX[g]).appendChild(row);
+  $(k === "rp1_gg_of" ? "cycle1Sl" : BOX[g]).appendChild(row);
   const inp = row.querySelector("input"), out = row.querySelector("span");
+  const show = () => { out.textContent = f(+inp.value); inp.setAttribute("aria-valuetext", f(+inp.value)); };
+  textOf[g + "." + k] = () => f(get(g, k));
   const sync = () => {
     const [a, b] = lo === null ? RANGE(S[g].pair) : [lo, hi];
-    inp.min = a; inp.max = b; inp.value = get(g, k); out.innerHTML = f(+inp.value);
+    inp.min = a; inp.max = b; inp.value = get(g, k); show();
     if (+inp.value !== get(g, k)) set(g, k, +inp.value);
   };
-  inp.addEventListener("input", () => { set(g, k, +inp.value); out.innerHTML = f(+inp.value); S.dirty = true; });
+  inp.addEventListener("input", () => { set(g, k, +inp.value); show(); S.dirty = true; });
   inputs.push(sync); sync();
 }
+const PAIR = { "LOX/LH2": "Hydrogen and oxygen", "LOX/CH4": "Methane and oxygen", "LOX/RP-1": "Kerosene and oxygen" };
 for (const w of ["upper", "booster"]) {
   const sel = $(w + "Pair");
-  (w === "upper" ? ["LOX/LH2", "LOX/CH4"] : ["LOX/RP-1", "LOX/CH4", "LOX/LH2"]).forEach(p => sel.add(new Option(p, p)));
+  (w === "upper" ? ["LOX/LH2", "LOX/CH4"] : ["LOX/RP-1", "LOX/CH4", "LOX/LH2"]).forEach(p => sel.add(new Option(PAIR[p], p)));
   sel.value = S[w].pair;
   sel.addEventListener("change", () => {
     S[w].pair = sel.value; const [a, b] = RANGE(sel.value);
@@ -558,119 +564,144 @@ $("cycleSel").value = S.staging.upper_cycle;
 $("cycle1Sel").value = S.staging.booster_cycle;
 $("cycle1Sel").addEventListener("change", e => { S.staging.booster_cycle = e.target.value; S.dirty = true; });
 $("cycleSel").addEventListener("change", e => { S.staging.upper_cycle = e.target.value; S.dirty = true; });
-function setView() {
-  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
-  $("altRow").hidden = S.view === "vehicle"; $("xrayRow").hidden = S.view !== "vehicle";
-  if (S.launch) resetLaunch();
-  S.dirty = true; S.framedFor = null;
-}
-const setViewTo = v => { S.view = v; setView(); };
-document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setViewTo(b.dataset.view)));
-$("alt").addEventListener("input", e => { S.alt = +e.target.value * 1000; $("altV").textContent = fmt(+e.target.value, 0) + " km"; S.dirty = true; });
-$("xray").addEventListener("change", e => { S.xray = e.target.checked; if (!S.launch) setCut(S.xray); });
-$("launch").addEventListener("click", startLaunch);
-$("resetLaunch").addEventListener("click", resetLaunch);
 $("resetAll").addEventListener("click", () => {
   Object.assign(S.upper, C.upper_engine, { pair: pairOf(C.upper_engine) }); Object.assign(S.booster, C.booster_engine, { pair: pairOf(C.booster_engine) });
   Object.assign(S.cycle, C.cycle); Object.assign(S.staging, C.staging, { eps_struct: [...C.staging.eps_struct] }); Object.assign(S.tanks, C.tanks); S.nBooster = 1;
   $("upperPair").value = S.upper.pair; $("boosterPair").value = S.booster.pair; $("cycleSel").value = S.staging.upper_cycle; $("cycle1Sel").value = S.staging.booster_cycle;
   inputs.forEach(s => s()); S.dirty = true;
 });
-const togglePanel = () => { $("panel").classList.toggle("collapsed"); resize(); };
-$("panelToggle").addEventListener("click", togglePanel);
-const help = open => $("help").classList.toggle("open", open ?? !$("help").classList.contains("open"));
-$("helpBtn").addEventListener("click", () => help(true));
-$("help").addEventListener("click", e => { if (e.target.id === "help") help(false); });
+
+// ------------------------------------------------------------------ the drawing and its white bars
+const bar = (g, k, label, lo, hi, step, at, across) => ({ label, at, across, step, get: () => get(g, k), set: v => set(g, k, v),
+  range: () => lo === null ? RANGE(S[g].pair) : [lo, hi], text: textOf[g + "." + k] });
+const drawing = new Drawing($("ship"), [
+  bar("booster", "of", "Stage 1 oxygen to fuel ratio", null, null, 0.05, st => (st.tanks[0].b + st.tanks[1].a) / 2),
+  bar("upper", "of", "Stage 2 oxygen to fuel ratio", null, null, 0.05, st => (st.tanks[2].b + st.tanks[3].a) / 2),
+  bar("staging", "payload", "Payload", 500, 25000, 100, st => st.fair),
+  bar("tanks", "radius", "Stage radius", 0.8, 3, 0.05, st => (st.tanks[3].a + st.tanks[3].b) / 2, true),
+], {
+  layout: () => { try { return layout(design(tb, S)); } catch { return null; } },
+  changed: () => { inputs.forEach(s => s()); S.dirty = true; },
+});
+
+// ------------------------------------------------------------------ the 3D layer
+let opener = null;
+function openThree(view) {
+  opener = document.activeElement;
+  S.open = true; $("three").hidden = false; document.body.style.overflow = "hidden"; document.querySelector("main").inert = true;
+  setViewTo(view); resize(); $("back").focus();
+}
+function closeThree() {
+  if (S.launch) resetLaunch();
+  S.open = false; $("three").hidden = true; document.body.style.overflow = ""; document.querySelector("main").inert = false;
+  opener?.focus?.({ preventScroll: true });
+}
+function setViewTo(v) {
+  if (S.launch) resetLaunch();
+  S.view = v; S.dirty = true; S.framedFor = null;
+  document.querySelectorAll("#three [data-view]").forEach(b => { b.classList.toggle("on", b.dataset.view === v); b.setAttribute("aria-pressed", b.dataset.view === v); });
+  const veh = v === "vehicle";
+  $("altRow").hidden = veh; $("xrayRow").hidden = $("fd").hidden = !veh; $("three").classList.toggle("dark", !veh);
+}
+function flying(on) {
+  for (const id of ["events", "plot", "resetLaunch"]) $(id).hidden = !on;
+  document.querySelector(".fuel").hidden = !on; $("fly").hidden = on; $("xrayRow").hidden = on; $("three").classList.toggle("flying", on);
+  if (!on) showPre();
+}
+// what the launch bar says before lift-off
+function showPre() {
+  if (S.err || !S.d) { $("tele").innerHTML = ""; return; }
+  const st = S.d.staging, b = S.d.lo;
+  $("tele").innerHTML = [["On the pad", fmt(st.m0 / 1000, 1), "t"], ["Thrust to weight", fmt(thrustToWeight(), 2), ""],
+    ["Stage 1 burns", fmt(st.stages[0].m_prop / (S.nBooster * b.mdotTotal)), "s"], ["Stage 2 burns", fmt(st.stages[1].m_prop / S.d.up.mdotTotal), "s"]]
+    .map(([k, v, un]) => `<div><small>${k}</small><b>${v}<em>${un}</em></b></div>`).join("");
+}
+document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openThree(b.dataset.open)));
+document.querySelectorAll("#three [data-view]").forEach(b => b.addEventListener("click", () => setViewTo(b.dataset.view)));
+$("back").addEventListener("click", closeThree);
+$("alt").addEventListener("input", e => { S.alt = +e.target.value * 1000; $("altV").textContent = fmt(+e.target.value, 1) + " km"; S.dirty = true; });
+$("xray").addEventListener("change", e => { S.xray = e.target.checked; if (!S.launch) setCut(S.xray); });
+$("launch").addEventListener("click", startLaunch);
+$("fly").addEventListener("click", startLaunch);
+$("resetLaunch").addEventListener("click", resetLaunch);
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
-  const k = e.key.toLowerCase();
-  if (k === "escape") help(false);
-  else if (k === "h") help();
-  else if (k === "1" || k === "2" || k === "3") setViewTo(["vehicle", "upper", "booster"][+k - 1]);
-  else if (k === "x" && S.view === "vehicle") { $("xray").checked = !$("xray").checked; $("xray").dispatchEvent(new Event("change")); }
+  const k = e.key.toLowerCase(), v = { 1: "vehicle", 2: "upper", 3: "booster" }[k];
+  if (v) { if (!S.err) S.open ? setViewTo(v) : openThree(v); }
   else if (k === "l" && !S.launch) startLaunch();
-  else if (k === "r") resetLaunch();
-  else if (k === "p") togglePanel();
+  else if (!S.open) return;
+  else if (k === "escape") closeThree();
+  else if (k === "x" && S.view === "vehicle") { $("xray").checked = !$("xray").checked; $("xray").dispatchEvent(new Event("change")); }
+  else if (k === "r" && S.launch) resetLaunch();
 });
-if (innerWidth < 900) $("panel").classList.add("collapsed");
 
-const ICON = {
-  ok: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  warn: `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.8l5.6 10H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 5.6v3M7 10.4v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-};
+// ------------------------------------------------------------------ figures
+const thrustToWeight = () => { const b = S.d.lo; return S.nBooster * b.sizing.mdot * b.Isp_SL / S.d.staging.m0; };
+const t1 = kg => fmt(kg / 1000, 1) + " t";
+const round = v => Number.isInteger(+v.toFixed(1)) ? fmt(v) : fmt(v, 1);
 function updatePanel() {
-  // No solution: clear every panel derived from the design and block the launch until it is valid again.
-  $("launch").disabled = !!(S.err || S.launch);
-  $("launch").title = S.err ? "No solution for these inputs: change them to launch" : "";
-  $("pre").hidden = !!S.err;
-  if (S.err) {
-    for (const id of ["out", "key", "pre", "cyc", "mis", "altOut"]) $(id).innerHTML = "";
-    S.lastH = undefined;
-    $("warn").className = "badge warn"; $("warn").innerHTML = ICON.warn + "<div>No solution: " + S.err + "</div>"; return;
+  const facts = (id, rows) => { $(id).innerHTML = rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(""); };
+  $("launch").disabled = $("fly").disabled = !!S.err;
+  document.querySelectorAll("[data-open]").forEach(b => { b.disabled = !!S.err; });
+  $("s_cycle_rp1_gg_of").closest(".sl").hidden = S.booster.pair !== "LOX/RP-1" || S.staging.booster_cycle !== "gg";
+  $("s_cycle_pb_of").closest(".sl").hidden = S.staging.upper_cycle !== "sc"; $("s_cycle_gg_of").closest(".sl").hidden = S.staging.upper_cycle === "sc";
+  if (S.err) {                                   // no solution: clear every figure that came from the last design
+    $("title").textContent = "These numbers make no launcher";
+    $("say").className = "bad"; $("say").textContent = S.err[0].toUpperCase() + S.err.slice(1) + ".";
+    $("ship").style.opacity = 0.25;
+    for (const id of ["f1", "f2", "f3", "out", "altOut", "tele"]) $(id).innerHTML = "";
+    for (const id of ["k1", "k2", "k3"]) $(id).textContent = "--";
+    return;
   }
-  const d = S.d, u = d.up, b = d.lo, gg = d.cycle.gg, sc = d.cycle.sc, st = d.staging, pa = pressureAt(S.alt);
-  const eng = S.view === "booster" ? b : u, F = x => x.sizing.mdot * G0;
-  const s1 = st.stages[0], s2 = st.stages[1], tw = S.nBooster * F(b) * b.Isp_SL / (st.m0 * G0);
-  if (root.userData.H) S.lastH = root.userData.H;
-  const H = S.lastH;
-  const cell = ([k, v, un]) => `<div><small>${k}</small><b>${v}<em>${un}</em></b></div>`;
-  $("key").innerHTML = [["Lift-off mass", fmt(st.m0 / 1000, 1), "t"], ["Payload fraction", fmt(S.staging.payload / st.m0 * 100, 2), "%"],
-    ["Lift-off T/W", fmt(tw, 2), ""], ["Height × dia.", H ? fmt(H, 1) + " × " + fmt(2 * S.tanks.radius, 1) : fmt(2 * S.tanks.radius, 1), "m"],
-    ["Isp upper, vac", fmt(u.Isp_vac, 1), "s"], ["Isp stage 1, SL", fmt(b.Isp_SL, 1), "s"]].map(cell).join("");
-  $("pre").innerHTML = [["Lift-off mass", fmt(st.m0 / 1000, 1), "t"], ["Thrust / weight", fmt(tw, 2), ""],
-    ["Burn, stage 1 + 2", fmt(s1.m_prop / (S.nBooster * b.mdotTotal)) + " + " + fmt(s2.m_prop / u.mdotTotal), "s"]].map(cell).join("");
-  const rows = [
-    ["", "Upper", "Stage 1"],
-    ["Chamber temperature", fmt(u.Tc) + " K", fmt(b.Tc) + " K"],
-    ["c* (delivered)", fmt(u.cstar) + " m/s", fmt(b.cstar) + " m/s"],
-    ["Isp vacuum", fmt(u.Isp_vac, 1) + " s", fmt(b.Isp_vac, 1) + " s"],
-    ["Isp sea level", fmt(u.Isp_SL, 1) + " s", fmt(b.Isp_SL, 1) + " s"],
-    ["Mass flow", fmt(u.sizing.mdot, 1) + " kg/s", fmt(b.sizing.mdot, 1) + " kg/s"],
-    ["Throat / exit dia.", fmt(u.sizing.Dt, 3) + " / " + fmt(u.sizing.De, 2) + " m", fmt(b.sizing.Dt, 3) + " / " + fmt(b.sizing.De, 2) + " m"],
-    ["Exit pressure", fmt(u.pe / 1e3, 2) + " kPa", fmt(b.pe / 1e3, 1) + " kPa"],
-    ["Thrust at sea level", fmt(F(u) * u.Isp_SL / 1e3, 0) + " kN", fmt(F(b) * b.Isp_SL / 1e3, 0) + " kN"],
-  ];
-  $("out").innerHTML = rows.map(r => r.map(c => `<div>${c}</div>`).join("")).join("");
-  $("cyc").innerHTML = [
-    ["Gas-generator flow", fmt(gg.gg_fraction * 100, 2) + " % of total"], ["Gas temperature", fmt(d.cycle.ggGas.T) + " K"],
-    ["Pump power", fmt(gg.P_pumps / 1e6, 2) + " MW"], ["Effective Isp (GG)", fmt(gg.Isp_eff, 1) + " s"],
-    ["Staged comb.: turbine PR", sc ? fmt(sc.PR, 3) : "no balance"], ["Preburner pressure", sc ? fmt(sc.p_preburner / 1e5, 0) + " bar" : "--"],
-  ].map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
-  const g1 = d.boosterGG;
-  $("s_cycle_rp1_gg_of").closest(".sl").hidden = !(g1 && S.booster.pair === "LOX/RP-1");
-  $("cyc1").innerHTML = (g1 ? [["Gas-generator flow", fmt(g1.gg_fraction * 100, 2) + " % of total"], ["Gas temperature", fmt(g1.T_gas) + " K"],
-    ["Pump power per engine", fmt(g1.P_pumps / 1e6, 1) + " MW"], ["Effective Isp, vacuum", fmt(g1.Isp_eff, 1) + " s"]] : [["Turbine flow dumped", "none"]])
-    .map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
-  $("mis").innerHTML = [
-    ["Lift-off mass", fmt(st.m0 / 1000, 1) + " t"], ["Payload fraction", fmt(S.staging.payload / st.m0 * 100, 2) + " %"],
-    ["Delta-v split", fmt(st.dv[0]) + " / " + fmt(st.dv[1]) + " m/s"], ["Isp used (stage 1 / 2)", fmt(st.Isp[0], 1) + " / " + fmt(st.Isp[1], 1) + " s"],
-    ["Propellant", fmt(s1.m_prop / 1000, 1) + " / " + fmt(s2.m_prop / 1000, 1) + " t"], ["Structure", fmt(s1.m_struct / 1000, 2) + " / " + fmt(s2.m_struct / 1000, 2) + " t"],
-    ["Stage burn time", fmt(s1.m_prop / (S.nBooster * b.mdotTotal)) + " / " + fmt(s2.m_prop / u.mdotTotal) + " s"],
-    ["Lift-off thrust / weight", fmt(tw, 2)],
-    ["Upper tank walls vs structure", fmt((d.tanks.ox.mass + d.tanks.fuel.mass) / s2.m_struct * 100, 0) + " %"],
-  ].map(([a, c]) => `<div>${a}</div><div>${c}</div>`).join("");
+  const d = S.d, u = d.up, b = d.lo, gg = d.cycle.gg, sc = d.cycle.sc, st = d.staging, g1 = d.boosterGG, [s1, s2] = st.stages, tw = thrustToWeight();
+  const F = x => x.sizing.mdot * G0, frac = S.staging.payload / st.m0 * 100;
+  $("ship").style.opacity = ""; drawing.count = S.nBooster; drawing.draw(S.st);
+  $("title").textContent = `${round(S.staging.payload / 1000)} tonne${S.staging.payload === 1000 ? "" : "s"} to orbit, ${fmt(st.m0 / 1000)} on the pad`;
+  $("k1").textContent = t1(st.m0); $("k2").textContent = fmt(frac, 2) + " %"; $("k3").textContent = fmt(tw, 2);
   const warns = [];
-  if (tw < 1.15) warns.push(`Lift-off thrust-to-weight ${fmt(tw, 2)} is below about 1.2: add stage-1 engines or thrust.`);
-  if (root.userData.fits === false) warns.push("The stage-1 engine bells do not fit under the stage diameter.");
-  if (b.pe < 0.4 * 101325) warns.push("Stage-1 nozzle separates at sea level (pe < 0.4 pa, Summerfield): lower its area ratio.");
-  if (!sc) warns.push("Staged combustion: no turbine power balance for pressure ratio 1-20 with these inputs.");
-  $("warn").className = "badge " + (warns.length ? "warn" : "ok");
-  $("warn").innerHTML = (warns.length ? ICON.warn : ICON.ok) + `<div>${warns.length ? warns.join("<br>") : "Lift-off T/W, engine fit and stage-1 sea-level expansion are all reasonable."}</div>`;
+  if (tw < 1.15) warns.push(`Thrust to weight at lift-off is ${fmt(tw, 2)}, and it should be about 1.2 or more. Add stage 1 engines or thrust.`);
+  if (!S.st.fits) warns.push("The stage 1 nozzles do not fit under the stage. Use fewer engines, a smaller area ratio or a wider stage.");
+  if (b.pe < 0.4 * 101325) warns.push("The stage 1 nozzle flow separates at sea level (exit pressure below 0.4 of ambient, Summerfield). Lower its area ratio.");
+  if (!sc && S.staging.upper_cycle === "sc") warns.push("Staged combustion finds no turbine power balance for pressure ratios from 1 to 20 with these inputs.");
+  $("say").className = warns.length ? "bad" : "";
+  $("say").textContent = warns.length ? warns.join(" ") : "Drag a white bar on the rocket, or any line below it. The bars between the tanks set the mixture, the one at the nose sets the payload and the one on the skin sets the width.";
+  facts("f1", [["Propellant", t1(s1.m_prop)], ["Structure", t1(s1.m_struct)], ["Specific impulse at sea level", fmt(b.Isp_SL, 1) + " s"], ["Burn", fmt(s1.m_prop / (S.nBooster * b.mdotTotal)) + " s"]]);
+  facts("f2", [["Propellant", t1(s2.m_prop)], ["Structure", t1(s2.m_struct)], ["Specific impulse in vacuum", fmt(u.Isp_vac, 1) + " s"], ["Burn", fmt(s2.m_prop / u.mdotTotal) + " s"]]);
+  facts("f3", [["Delta-v, stage 1", fmt(st.dv[0]) + " m/s"], ["Delta-v, stage 2", fmt(st.dv[1]) + " m/s"]]);
+  const two = (name, a, c) => [name, a, c], none = "none";
+  $("out").innerHTML = "<tr><th></th><th>Stage 1</th><th>Stage 2</th></tr>" + [
+    two("Chamber temperature", fmt(b.Tc) + " K", fmt(u.Tc) + " K"),
+    two("Characteristic velocity c*, delivered", fmt(b.cstar) + " m/s", fmt(u.cstar) + " m/s"),
+    two("Specific impulse in vacuum", fmt(b.Isp_vac, 1) + " s", fmt(u.Isp_vac, 1) + " s"),
+    two("Specific impulse at sea level", fmt(b.Isp_SL, 1) + " s", fmt(u.Isp_SL, 1) + " s"),
+    two("Specific impulse used for staging", fmt(st.Isp[0], 1) + " s", fmt(st.Isp[1], 1) + " s"),
+    two("Thrust at sea level, per engine", fmt(F(b) * b.Isp_SL / 1e3, 0) + " kN", fmt(F(u) * u.Isp_SL / 1e3, 0) + " kN"),
+    two("Mass flow, per engine", fmt(b.sizing.mdot, 1) + " kg/s", fmt(u.sizing.mdot, 1) + " kg/s"),
+    two("Throat diameter", fmt(b.sizing.Dt, 3) + " m", fmt(u.sizing.Dt, 3) + " m"),
+    two("Exit diameter", fmt(b.sizing.De, 2) + " m", fmt(u.sizing.De, 2) + " m"),
+    two("Exit pressure", fmt(b.pe / 1e3, 1) + " kPa", fmt(u.pe / 1e3, 2) + " kPa"),
+    two("Gas generator flow", g1 ? fmt(g1.gg_fraction * 100, 2) + " %" : none, fmt(gg.gg_fraction * 100, 2) + " %"),
+    two("Gas generator temperature", g1 ? fmt(g1.T_gas) + " K" : none, fmt(d.cycle.ggGas.T) + " K"),
+    two("Pump power, per engine", g1 ? fmt(g1.P_pumps / 1e6, 1) + " MW" : "not calculated", fmt(gg.P_pumps / 1e6, 2) + " MW"),
+    two("Specific impulse with the gas generator, vacuum", g1 ? fmt(g1.Isp_eff, 1) + " s" : none, fmt(gg.Isp_eff, 1) + " s"),
+    two("Staged combustion: turbine pressure ratio", "not calculated", sc ? fmt(sc.PR, 3) : "no balance"),
+    two("Staged combustion: preburner pressure", "not calculated", sc ? fmt(sc.p_preburner / 1e5, 0) + " bar" : "no balance"),
+    two("Tank walls as a share of the structure", fmt((d.boosterTanks.ox.mass + d.boosterTanks.fuel.mass) / s1.m_struct * 100, 0) + " %", fmt((d.tanks.ox.mass + d.tanks.fuel.mass) / s2.m_struct * 100, 0) + " %"),
+  ].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("");
+  if (!S.launch) showPre();
   if (S.view !== "vehicle") {
-    const isp = eng.ispAt(pa);
-    $("altOut").innerHTML = `At ${S.alt > 0 ? fmt(S.alt / 1000, 1) + " km" : "sea level"}: Isp ${fmt(isp, 1)} s, thrust ${fmt(eng.sizing.mdot * G0 * isp / 1e3, 0)} kN, pe/pa ${pa > 1 ? fmt(eng.pe / pa, 2) : "&infin;"}`;
+    const eng = S.view === "booster" ? b : u, pa = pressureAt(S.alt), isp = eng.ispAt(pa);
+    $("altOut").innerHTML = `Specific impulse <b>${fmt(isp, 1)} s</b>, thrust <b>${fmt(eng.sizing.mdot * G0 * isp / 1e3, 0)} kN</b>.<br>Outside pressure ${fmt(pa / 1e3, 2)} kPa, exit pressure ${fmt(eng.pe / 1e3, 2)} kPa: ${expansionState(pa, eng.pe).text}.`;
   }
 }
 
 // ------------------------------------------------------------------ loop
+let shipW = 0, viewW = 0, viewH = 0;
 function resize() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer?.setSize(w, h, false); camera.aspect = w / h;
-  // keep the launcher clear of the panel (wide screens) or of its tags (phones)
-  const off = w < 600 ? -0.2 * w : $("panel").classList.contains("collapsed") || w < 900 ? 0 : 166;
-  if (off) camera.setViewOffset(w, h, -off, 0, w, h); else camera.clearViewOffset();
-  document.body.classList.toggle("pp", off > 0 && w >= 900);
-  camera.updateProjectionMatrix();
+  if (S.st && $("ship").clientWidth !== shipW) { shipW = $("ship").clientWidth; drawing.draw(S.st); }
+  if (!S.open) return;
+  const w = viewW = canvas.clientWidth, h = viewH = canvas.clientHeight;
+  renderer?.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
 let last = performance.now();
@@ -678,23 +709,20 @@ const _cd = new THREE.Vector3();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (S.dirty && !S.launch) { S.dirty = false; rebuild(); }
-  // Edits made during a launch are applied on Reset; say so instead of silently holding them.
-  const pending = !!(S.launch && S.dirty);
-  if (pending !== S.pendingShown) {
-    S.pendingShown = pending;
-    document.querySelectorAll(".pending").forEach(e => e.hidden = !pending);
-    $("out").classList.toggle("stale", pending); $("key").classList.toggle("stale", pending);
+  if (S.open) {
+    if (canvas.clientWidth !== viewW || canvas.clientHeight !== viewH) resize();
+    if (S.stale3d) rebuild3d();
+    if (S.launch) stepLaunch(dt * 4);
+    root.traverse(o => { if (o.userData.isPlume) o.material.uniforms.time.value = now / 1000; });
+    controls.update();
+    // cutaway: remove the half of the skin facing the camera
+    _cd.subVectors(camera.position, controls.target).setY(0).normalize();
+    clipPlane.normal.set(-_cd.x, 0, -_cd.z);
+    sky.position.copy(camera.position); stars.position.copy(camera.position);
+    renderer?.render(scene, camera);
+    layoutTags();
   }
-  if (S.launch) stepLaunch(dt * 4);
-  root.traverse(o => { if (o.userData.isPlume) o.material.uniforms.time.value = now / 1000; });
-  controls.update();
-  // cutaway: remove the half of the skin facing the camera
-  _cd.subVectors(camera.position, controls.target).setY(0).normalize();
-  clipPlane.normal.set(-_cd.x, 0, -_cd.z);
-  sky.position.copy(camera.position); stars.position.copy(camera.position);
-  renderer?.render(scene, camera);
-  layoutTags();
   requestAnimationFrame(loop);
 }
-setView(); resize(); requestAnimationFrame(loop);
+requestAnimationFrame(loop);
 window.__app = { S, tb };
