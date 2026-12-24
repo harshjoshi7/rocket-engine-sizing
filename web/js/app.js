@@ -29,10 +29,13 @@ const S = {
 
 // ------------------------------------------------------------------ renderer, camera, lights
 const canvas = $("view");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.localClippingEnabled = true;
+let renderer = null;                                          // stays null without WebGL: the numbers still work
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.localClippingEnabled = true;
+} catch { $("no3d").hidden = false; $("tags").hidden = true; $("hint").hidden = true; }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 2e6);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495;
@@ -662,7 +665,7 @@ function updatePanel() {
 // ------------------------------------------------------------------ loop
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h;
+  renderer?.setSize(w, h, false); camera.aspect = w / h;
   // keep the launcher clear of the panel (wide screens) or of its tags (phones)
   const off = w < 600 ? -0.2 * w : $("panel").classList.contains("collapsed") || w < 900 ? 0 : 166;
   if (off) camera.setViewOffset(w, h, -off, 0, w, h); else camera.clearViewOffset();
@@ -689,7 +692,7 @@ function loop(now) {
   _cd.subVectors(camera.position, controls.target).setY(0).normalize();
   clipPlane.normal.set(-_cd.x, 0, -_cd.z);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
-  renderer.render(scene, camera);
+  renderer?.render(scene, camera);
   layoutTags();
   requestAnimationFrame(loop);
 }
