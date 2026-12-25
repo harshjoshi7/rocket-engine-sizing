@@ -268,12 +268,15 @@ function startLaunch() {
   if ($("launch").disabled) return;
   if (!S.launch) scrollTo({ top: mix(...at.go, 0.6), behavior: "instant" });
   // fly it once in advance, up to the highest point, for the timeline
-  const f = createLaunch(cfg); while (!over(f) && f.t < 3000) V.fly(f, 0.5);
-  S.plan = { end: f.t, stage: f.tSep }; S.done = false; S.hold = 5.99;
+  const f = createLaunch(cfg); let fast = 1; while (!over(f) && f.t < 3000) { V.fly(f, 0.5); fast = Math.max(fast, f.v); }
+  S.plan = { end: f.t, stage: f.tSep, top: Math.max(f.h, 1), fast }; S.done = false; S.hold = 5.99;
   $("line").innerHTML = [[0, "Lift-off"], [f.tSep, "Stage 1 falls away"], [f.t, f.h > 0 ? "Highest point" : "Burnout"]].filter(e => e[0] !== undefined).map(([t, n]) => `<li style="left:${t / f.t * 100}%"><b>${mmss(t)}</b>${n}</li>`).join("");
   S.launch = createLaunch(cfg); hand.el = 0;
   document.body.classList.add("flying"); $("flight").hidden = false; $("after").hidden = true; $("close").focus({ preventScroll: true });
 }
+let cam = 0;
+const camera = k => { cam = k; [...$("cams").children].forEach((b, i) => b.setAttribute("aria-pressed", i === k)); };
+[...$("cams").children].forEach((b, i) => { b.onclick = () => camera(i); });
 function endLaunch() {
   if (!S.launch) return;
   S.launch = null; document.body.classList.remove("flying"); $("flight").hidden = true; $("launch").focus({ preventScroll: true });
@@ -282,11 +285,17 @@ $("launch").addEventListener("click", startLaunch); $("close").addEventListener(
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
   const k = e.key.toLowerCase();
-  if (k === "l" && !S.launch) startLaunch(); else if (k === "r" && S.launch) startLaunch(); else if (k === "escape") endLaunch();
+  if (k === "l" && !S.launch) startLaunch(); else if (k === "r" && S.launch) startLaunch(); else if (k === "escape") endLaunch(); else if (k === "c" && S.launch) camera((cam + 1) % 3);
 });
+// a dial like the ones on a launch broadcast: the arc is full at the highest value of this flight
+const ARC = 2 * Math.PI * 44 * 0.75;
+const gauge = (name, v, unit, f) => `<div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" stroke-dasharray="${ARC} 999"/><circle class="full" cx="50" cy="50" r="44" stroke-dasharray="${(ARC * clamp(f)).toFixed(1)} 999"/></svg><b>${v}<em>${unit}</em></b><small>${name}</small></div>`;
+const pair = (h, v) => gauge("speed", fmt(Math.abs(v)), "m/s", Math.abs(v) / S.plan.fast) + gauge("altitude", fmt(h / 1000, 1), "km", h / S.plan.top);
 function telemetry(L) {
   const c = L.cfg, cell = (k, v, u) => `<div><b>${v}<em>${u}</em></b><small>${k}</small></div>`, bar = (k, f) => `<div class="tank"><i><i style="height:100%;transform:scaleX(${Math.max(0, f)})"></i></i><small>${k}</small></div>`;
-  $("tele").innerHTML = cell("mission time", S.hold > 0 ? `T−${mmss(S.hold)}` : `T+${mmss(L.t)}`, "") + cell("altitude", fmt(L.h / 1000, 1), "km") + cell("speed", fmt(L.v), "m/s") + cell("felt on board", fmt((L.a + 9.80665) / 9.80665, 2), "g") + cell("mass", fmt(L.m / 1000, 1), "t") + `<div class="tanks">${bar("stage 1 propellant", L.mp1 / c.mProp1)}${bar("stage 2 propellant", L.mp2 / c.mProp2)}</div>`;
+  $("tele").innerHTML = cell("mission time", S.hold > 0 ? `T−${mmss(S.hold)}` : `T+${mmss(L.t)}`, "") + cell("on board", fmt((L.a + 9.80665) / 9.80665, 2), "g") + cell("mass", fmt(L.m / 1000, 1), "t") + `<div class="tanks">${bar("stage 1 propellant", L.mp1 / c.mProp1)}${bar("stage 2 propellant", L.mp2 / c.mProp2)}</div>`;
+  // after staging there are two vehicles to follow
+  $("dials").innerHTML = `<div class="set"><p>${L.drop ? "Stage 2" : "Both stages"}</p>${pair(L.h, L.v)}</div>` + (L.drop ? `<div class="set spent"><p>${L.drop.h > 0 ? "Stage 1, falling" : "Stage 1, down"}</p>${pair(L.drop.h, L.drop.h > 0 ? L.drop.v : 0)}</div>` : "");
   $("prog").style.transform = `scaleX(${clamp(L.t / S.plan.end)})`;
   const e = S.hold > 0 ? (S.hold < 1 ? "Ignition" : String(Math.floor(S.hold))) : S.done && L.v <= 0 && L.h > 0 ? eventText({ type: "top", h: L.h }) : eventText(L.events[L.events.length - 1]); if ($("event").textContent !== e) $("event").textContent = e;
 }
@@ -307,7 +316,7 @@ function frame(now) {
     const T = S.launch;
     if (S.hold > 0) S.hold -= dt; else if (!S.done) { V.fly(T, dt * (T.phase === 1 ? 4 : 10)); if (over(T)) { S.done = true; $("after").hidden = false; } }
     telemetry(T); $("veil").style.opacity = 0;
-    const L = S.launch; V.pad(S.hold > 0.9 ? null : L, { az: 0.48 + hand.az, el: 0.1 + hand.el + Math.min(0.12, L.h / 4e5), dist: 3.6, aim: 0.22, ox: wide ? 0.22 : 0, oy: 0, shake: calm || L.phase !== 1 || S.hold > 0.9 ? 0 : 0.12 * Math.exp(-L.h / 900) }, now);
+    const L = S.launch; V.pad(S.hold > 0.9 ? null : L, { az: 0.48 + hand.az, el: 0.1 + hand.el + Math.min(0.12, L.h / 4e5), cam, dist: 3.6, aim: 0.22, ox: wide ? 0.22 : 0, oy: 0, shake: calm || L.phase !== 1 || S.hold > 0.9 ? 0 : 0.12 * Math.exp(-L.h / 900) }, now);
   }
   for (const c of caps) { const q = clamp(1.25 - Math.abs(pos - c.at) / (0.4 * (at.inside[1] - at.inside[0]) / caps.length)); c.el.style.opacity = q; c.el.style.transform = wide ? `translateY(calc(-50% + ${((c.at - pos) * 0.12).toFixed(1)}px))` : `translateY(${((c.at - pos) * 0.06).toFixed(1)}px)`; }
   if (S.err || !keys.length || !V.renderer || S.launch) return;

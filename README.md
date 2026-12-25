@@ -12,18 +12,14 @@ Every model is checked against published reference values or closed-form solutio
 
 It complements my [De Laval nozzle simulator](https://harshjoshi7.github.io/de-laval-nozzle-simulator/), which solves the quasi-1D flow inside a nozzle. This suite does not re-solve nozzle flow. It answers the system-level questions: which mixture ratio, what chamber pressure, how large a throat, how much turbine power, how much propellant and structure.
 
-**Live page:** https://harshjoshi7.github.io/rocket-engine-sizing/. The launcher lies on its side,
-drawn to scale from the sized design. Drag a white bar on it to change the mixture ratios, the payload
-or the width, or use the inputs under each stage. The page also opens three 3D views:
+**Live page:** https://harshjoshi7.github.io/rocket-engine-sizing/. Scroll to travel along
+the launcher from the first stage to the payload, look inside the engine, then set your own mixture
+ratios, payload and width. At the end you launch it, flown with the sized engines. The flight display
+has a speed and an altitude dial for each stage, a mission clock and a timeline. Three cameras follow
+the flight: beside the launcher, on board looking down, and close to the engines. The country seen
+from the on-board camera is made up.
 
-- the launcher on its pad, with the skin cut away to show the tanks;
-- a cut-away of either thrust chamber, coloured by equilibrium gas temperature, with the
-  plume at any altitude;
-- a vertical launch, flown with the sized engines, with a flight display (mission clock,
-  altitude, speed, acceleration, thrust, mass, propellant left, staging events and an
-  altitude-time plot).
-
-Keys: `1`, `2` and `3` open the views, `X` cuts the skin away, `L` launches, `R` resets the launch and `Esc` closes the 3D view.
+Keys: `L` launches, `R` launches again, `C` changes the camera and `Esc` ends the flight.
 
 ![The page: the study launcher on its side, to scale, with the inputs under each stage](results/explorer_vehicle.png)
 

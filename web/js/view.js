@@ -98,6 +98,29 @@ apron.position.y = GROUND_Y + 0.15; apron.receiveShadow = true; site.add(apron);
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   site.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x55604c, side: THREE.DoubleSide })));
 }
+// the country below, for the camera that looks down from high up: land, sea and clouds, made up, out to 1,500 km
+const country = new THREE.Mesh(new THREE.CircleGeometry(1.5e6, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { alpha: { value: 0 }, h: { value: 1 } },
+  vertexShader: `#include <common>
+    #include <logdepthbuf_pars_vertex>
+    varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+      #include <logdepthbuf_vertex>
+    }`,
+  fragmentShader: `#include <logdepthbuf_pars_fragment>
+    uniform float alpha, h; varying vec2 vP;
+    float hash(vec2 p){ p = fract(p*vec2(.1031,.1130)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }
+    float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    float fbm(vec2 p){ float s = 0., a = .5; for(int i=0;i<7;i++){ s += a*n2(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
+    void main(){
+      #include <logdepthbuf_fragment>
+      vec2 p = vP/1000.; float land = fbm(p/90.+vec2(7.3,1.1)), tone = fbm(p/7.+3.), r = length(vP)/h;
+      vec3 c = mix(vec3(.27,.33,.18), vec3(.50,.47,.32), smoothstep(.35,.65,tone));
+      float sea = smoothstep(.47,.455, land + .16*exp(-dot(p,p)/500.)); c = mix(c, vec3(.05,.15,.27)+.05*tone, sea);
+      float cl = smoothstep(.52,.78, fbm(p/16.+vec2(fbm(p/30.)*2.4, 9.))); c = mix(c, vec3(.93,.95,.97), cl*.9);
+      c = mix(c, vec3(.30,.48,.78), .12 + .6*smoothstep(1.,7.,r));
+      gl_FragColor = vec4(c, alpha); }`,
+}));
+country.position.y = 700; country.renderOrder = -5; country.frustumCulled = false; site.add(country);
 let siteDyn = new THREE.Group(); site.add(siteDyn);
 const steel = new THREE.MeshStandardMaterial({ color: 0x59616c, roughness: 0.6, metalness: 0.5 });
 const charred = new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 1 });
@@ -375,7 +398,7 @@ export function studio(p, now) {
   rig.quaternion.copy(qA.setFromAxisAngle(X, p.nod || 0)).multiply(qB.setFromAxisAngle(Y, p.turn)).multiply(qC.setFromAxisAngle(Z, p.tilt)).multiply(qB.setFromAxisAngle(Y, p.spin));
   axis.set(0, 1, 0).applyQuaternion(rig.quaternion); rig.position.copy(axis).multiplyScalar(-p.at);
   rig.updateMatrixWorld(true);
-  const D = p.vh / (2 * Math.tan(camera.fov * Math.PI / 360));
+  camera.fov = 28; const D = p.vh / (2 * Math.tan(camera.fov * Math.PI / 360));
   camera.position.set(0, 0, D); camera.lookAt(0, 0, 0); shift(p.ox, p.oy);
   // open the half that faces the viewer, above the sweep height
   n0.set(0, 0, 1).addScaledVector(axis, -axis.z).normalize();
@@ -427,11 +450,17 @@ export function pad(L, view, now) {
   u.upperPlume.visible = burning === 2; u.upperPlume.material.uniforms.time.value = now / 1000;
   glow.position.set(0, Math.max(1, h), 0); glow.intensity = burning === 1 ? 2500 * Math.max(0, 1 - h / 400) : 0;
   setSpace(Math.min(1, h / 70000)); sceneFog.near = 500 + h; sceneFog.far = 11000 + 4 * h;
-  const D = u.H * view.dist, ty = h + u.H * view.aim;
+  // three places for the camera: beside the launcher, bolted to its side looking down, and close to the engines that burn
+  const up = L?.drop ? u.engines[1].position.y : 0, cam = view.cam; camera.fov = cam ? (W < H ? 84 : 62) : 28;
+  const D = cam === 2 ? u.R * 13 : u.H * view.dist, ty = cam === 2 ? h + up - u.R * 3.2 : h + u.H * view.aim;
   camera.position.set(Math.sin(view.az) * Math.cos(view.el) * D, ty + Math.sin(view.el) * D, Math.cos(view.az) * Math.cos(view.el) * D);
   camera.position.y = Math.max(camera.position.y, -1.2);
   if (view.shake) { camera.position.x += (Math.random() - 0.5) * view.shake; camera.position.y += (Math.random() - 0.5) * view.shake; }
-  camera.lookAt(0, ty, 0); shift(view.ox, view.oy);
+  country.visible = cam === 1 && h > 8000; country.material.uniforms.alpha.value = Math.min(1, (h - 8000) / 14000); country.material.uniforms.h.value = h;
+  if (cam === 1) {
+    const y = h + (up ? up + 0.62 * (u.H - up) : 0.93 * u.engines[1].position.y), r = u.R * 3.1, az = view.az + 0.5;
+    camera.position.set(Math.sin(az) * r, y, Math.cos(az) * r); camera.lookAt(Math.sin(az) * u.R * 1.7, y - 0.72 * (up ? u.H - up : u.engines[1].position.y), Math.cos(az) * u.R * 1.7); shift(view.ox, 0);
+  } else { camera.lookAt(0, ty, 0); shift(view.ox, view.oy); }
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   camera.updateMatrixWorld(); renderer.render(scene, camera);
 }
