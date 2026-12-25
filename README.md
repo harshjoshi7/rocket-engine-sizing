@@ -220,8 +220,8 @@ rocketsizing/
   report.py          markdown report and plots
   __main__.py        command-line interface
 tools/make_tables.py equilibrium tables for the browser explorer
-web/                 the live page (Three.js): index.html, js/rocket.js (port), js/drawing.js (the
-                     launcher on its side), js/app.js; fonts/ holds Saira (SIL Open Font License)
+web/                 the live page (Three.js): index.html, js/rocket.js (port), js/stack.js (where
+                     the parts sit), js/view.js (the 3D), js/app.js; fonts/ holds Archivo (SIL Open Font License)
 tests/js/            browser port vs exact Python (check_port.mjs, reference.json);
                      launch snapshot, mass balance, step convergence, infeasible inputs (check_launch.mjs)
 configs/             design inputs

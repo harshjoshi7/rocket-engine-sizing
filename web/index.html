@@ -21,167 +21,156 @@
 },
 "integrity": {
   "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
-  "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP",
   "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv"
 } }
 </script>
 <style>
-  @font-face { font-family: Saira; font-weight: 400; src: url(fonts/saira-latin-400-normal.woff2) format("woff2"); font-display: swap; }
-  @font-face { font-family: Saira; font-weight: 700; src: url(fonts/saira-latin-700-normal.woff2) format("woff2"); font-display: swap; }
-  @font-face { font-family: "Saira Extra Condensed"; font-weight: 800; src: url(fonts/saira-extra-condensed-latin-800-normal.woff2) format("woff2"); font-display: swap; }
-  :root { --ink: #151515; --orange: #ff5a1f; --big: "Saira Extra Condensed", "Arial Narrow", Impact, sans-serif; --pad: clamp(18px, 4vw, 50px); }
-  * { box-sizing: border-box; }
-  html { background: #fff; }
-  body { margin: 0; color: var(--ink); background: var(--orange); font: 17px/1.35 Saira, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+  @font-face { font-family: Archivo; font-weight: 100 900; font-stretch: 62% 125%; src: url(fonts/archivo-latin.woff2) format("woff2"); font-display: swap; }
+  :root { --fire: #ff4a2b; --soft: #a9adb5; --line: #3a3d43; --pad: clamp(20px, 5vw, 80px); }
+  * { box-sizing: border-box; min-width: 0; }
+  html { background: #000; }
+  body { margin: 0; background: #000; color: #fff; font: 400 18px/1.45 Archivo, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
   [hidden] { display: none !important; }
-  h1, h2 { margin: 0; font-family: var(--big); font-weight: 800; }
-  h2 { font-size: 36px; line-height: 1; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2 { font-stretch: 118%; font-weight: 650; letter-spacing: -0.02em; line-height: 1; text-wrap: balance; }
+  h1 { font-size: clamp(46px, 7.6vw, 124px); } h2 { font-size: clamp(38px, 5.6vw, 88px); }
+  .lead { font-size: clamp(19px, 1.75vw, 26px); line-height: 1.35; color: #d5d7dc; max-width: 32ch; margin-top: 22px; }
   button, select, input { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-  a, .link { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-  .link { border: 0; background: none; padding: 6px 0; font-weight: 700; }
-  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  .white :focus-visible, .white:focus-visible { outline-color: var(--orange); }
+  button { cursor: pointer; } a { color: inherit; text-underline-offset: 4px; }
+  :focus-visible { outline: 3px solid #6db7ff; outline-offset: 3px; border-radius: 6px; }
 
-  #top { padding: clamp(16px, 2.6vw, 32px) var(--pad) 28px; max-width: 1500px; margin: 0 auto; }
-  #top h1 { font-size: clamp(46px, 7.2vw, 100px); line-height: 0.92; text-wrap: balance; }
-  #say { margin: 10px 0 0; max-width: 72ch; }
-  #say.bad { max-width: none; padding: 10px 14px; background: var(--ink); color: #fff; }
-  #ship { display: block; width: 100%; margin-top: 22px; touch-action: pan-y; }
-  #ship .tank { font-family: var(--big); font-weight: 800; }
-  #ship .dim { font-weight: 700; font-size: 18px; }
-  #ship .side { font-size: 17px; } #ship .side.dim { font-weight: 700; }
-  #ship .bar { touch-action: none; outline: none; }
-  #ship .bar:hover rect + rect, #ship .bar.on rect + rect { fill: var(--ink); }
-  #ship .bar:focus-visible rect + rect { stroke: #fff; fill: var(--ink); }
+  #stage { position: fixed; inset: 0; height: 100vh; height: 100lvh; }
+  #view { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; } #view:active { cursor: grabbing; }
+  #veil { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+  #marks { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+  .mark { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 15px; line-height: 1.25; color: var(--soft); will-change: transform; }
+  .mark b { display: block; color: #fff; font-size: 17px; font-weight: 600; }
+  .mark::before { content: ""; position: absolute; background: #8a8f98; }
+  .mark.up { transform-origin: 50% 100%; text-align: center; } .mark.up::before { left: 50%; top: calc(100% + 6px); width: 1px; height: 26px; }
+  .mark.down { text-align: center; } .mark.down::before { left: 50%; bottom: calc(100% + 6px); width: 1px; height: 26px; }
+  .mark.right::before { right: calc(100% + 8px); top: 50%; height: 1px; width: 26px; }
 
-  #cols { display: grid; grid-template-columns: 40fr 40fr 26fr; gap: 0 clamp(20px, 3vw, 44px); margin-top: 6px; }
-  #cols > section { border-top: 8px solid var(--ink); padding-top: 12px; min-width: 0; }
-  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-  .pick { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; border-bottom: 2px solid var(--ink); }
-  .pick select { border: 0; background: none; font-weight: 700; text-align: right; max-width: 68%; padding: 6px 0; cursor: pointer; }
-  .pick select option { background: #fff; }
-  /* an input is a table row whose rule is the slider */
-  .sl { position: relative; padding: 9px 0 0; }
-  .sl label { display: flex; justify-content: space-between; gap: 12px; }
-  .sl label span { font-weight: 700; white-space: nowrap; }
-  .sl input { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: -3px 0 -11px; background: none; cursor: ew-resize; }
-  .sl input::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
-  .sl input::-moz-range-track { height: 2px; background: var(--ink); }
-  .sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 22px; margin-top: -10px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
-  .sl input::-moz-range-thumb { width: 6px; height: 18px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
-  .sl input:hover::-webkit-slider-thumb, .sl input:active::-webkit-slider-thumb { background: var(--ink); }
-  .facts { margin: 16px 0 0; }
-  .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
-  .facts dt { min-width: 0; } .facts dd { margin: 0; font-weight: 700; text-align: right; white-space: nowrap; }
-  details { margin-top: 10px; }
-  summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+  main { position: relative; z-index: 2; pointer-events: none; }
+  main > section { position: relative; }
+  .pin { position: sticky; top: 0; height: 100vh; height: 100svh; padding: clamp(24px, 7vh, 80px) var(--pad); display: flex; flex-direction: column; justify-content: center; }
+  main button, main a, main input, main select, main label, .hot { pointer-events: auto; }
+  #hero { height: 170vh; } #inside { height: 620vh; } #apart { height: 300vh; } #engine { height: 260vh; } #build { height: 190vh; } #go { height: 200vh; }
+  #name { position: absolute; left: var(--pad); top: 26px; font-weight: 600; }
+  #hint { position: absolute; left: var(--pad); bottom: 30px; color: var(--soft); display: flex; gap: 12px; align-items: center; }
+  #hint i { width: 1px; height: 34px; background: linear-gradient(#fff, transparent); animation: fall 1.8s infinite; transform-origin: top; }
+  @keyframes fall { 0% { transform: scaleY(0); } 60%, 100% { transform: scaleY(1); opacity: 0; } }
+  #hero h1 { max-width: 8.6em; }
 
-  #sum { position: sticky; bottom: 0; z-index: 2; background: #fff; display: flex; align-items: center; gap: clamp(18px, 4.4vw, 64px); padding: 16px max(var(--pad), calc((100vw - 1500px) / 2 + var(--pad))); }
-  #sum p { margin: 0; line-height: 1.2; }
-  #sum b { display: block; font: 800 clamp(34px, 5vw, 68px)/0.95 var(--big); white-space: nowrap; }
-  #launch { margin-left: auto; padding: 14px 44px; border: 0; background: var(--ink); color: #fff; font: 800 clamp(28px, 3.4vw, 46px)/1.1 var(--big); white-space: nowrap; }
-  #launch:hover { background: #3a3a3a; } #launch:disabled { background: #b9b9b9; cursor: not-allowed; }
+  .cap { position: absolute; left: var(--pad); top: 50%; width: min(520px, 44vw); opacity: 0; }
+  .cap h2 { font-size: clamp(36px, 4.8vw, 76px); } .cap .big { font-size: clamp(64px, 9.4vw, 156px); font-stretch: 105%; font-weight: 650; letter-spacing: -0.045em; line-height: 0.95; }
+  .cap .big small { font-size: 0.42em; letter-spacing: -0.01em; margin-left: 0.12em; }
+  .cap p { margin-top: 14px; color: #d5d7dc; font-size: clamp(18px, 1.5vw, 22px); max-width: 30ch; }
 
-  #more { background: #fff; padding: 30px max(var(--pad), calc((100vw - 1500px) / 2 + var(--pad))) 50px; border-top: 2px solid var(--ink); }
-  #more table { border-collapse: collapse; width: 100%; max-width: 860px; margin: 12px 0 26px; }
-  #more td, #more th { padding: 6px 0 6px 16px; border-top: 1px solid var(--ink); text-align: right; font-weight: 400; }
-  #more td + td, #more th { white-space: nowrap; }
-  #more td:first-child, #more th:first-child { text-align: left; padding-left: 0; }
-  #more th { border-top: 0; font-weight: 700; }
-  #more p { max-width: 74ch; }
+  #apart .pin { justify-content: flex-start; } #apart .lead { max-width: 52ch; }
+  #engine .pin { justify-content: center; } #engine .box { width: min(500px, 46vw); }
+  .seg { display: inline-flex; border-radius: 99px; background: #26282d; padding: 4px; margin-top: 28px; }
+  .seg button { border: 0; background: none; border-radius: 99px; padding: 10px 20px; min-height: 44px; color: #d5d7dc; }
+  .seg button[aria-pressed=true], .seg button[aria-selected=true] { background: #fff; color: #000; font-weight: 600; }
+  .pair { display: flex; gap: 36px; margin-top: 26px; } .pair b { display: block; font-size: clamp(30px, 3.2vw, 46px); font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; } .pair span { color: var(--soft); }
+  .heat { height: 10px; border-radius: 9px; margin-top: 26px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); } .heat + p { display: flex; justify-content: space-between; color: var(--soft); font-size: 15px; margin-top: 6px; }
 
-  /* the 3D view covers the page while it is open */
-  #three { position: fixed; inset: 0; z-index: 10; background: #151515; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
-  #scene { position: relative; flex: 1; min-height: 0; }
-  #view { position: absolute; display: block; width: 100%; height: 100%; touch-action: none; }
-  #three .bar3 { position: absolute; z-index: 2; left: 0; top: 0; display: flex; flex-wrap: wrap; }
-  #three .bar3 button { border: 0; background: #fff; color: var(--ink); padding: 11px 18px; min-height: 46px; }
-  #three .bar3 button.on { background: var(--orange); font-weight: 700; }
-  #three .bar3 #back { background: var(--ink); color: #fff; font-weight: 700; }
-  #no3d { position: absolute; left: 24px; top: 90px; max-width: 46ch; background: #fff; color: var(--ink); padding: 12px 16px; margin: 0; }
-  #tags { position: absolute; inset: 0; pointer-events: none; }
-  #tags svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #tags line { stroke: var(--ink); stroke-width: 2; } #tags circle { fill: var(--ink); }
-  #three.dark #tags line { stroke: #fff; } #three.dark #tags circle { fill: #fff; }
-  .tag { position: absolute; transform: translateY(-50%); background: #fff; color: var(--ink); padding: 5px 10px; line-height: 1.25; white-space: nowrap; }
-  .tag b, .tag span { display: block; } .tag span { font-size: 15px; }
-  #altRow { position: absolute; left: 24px; bottom: 24px; width: min(430px, calc(100% - 48px)); background: var(--orange); color: var(--ink); padding: 10px 16px 14px; }
-  #altRow p { margin: 14px 0 0; }
-  .legend { height: 12px; margin-top: 14px; background: linear-gradient(90deg, #2a0b3a, #6d1a4f, #b8312f, #e8701f, #f8c040, #fff6cf); }
-  .legend-l { display: flex; justify-content: space-between; font-size: 15px; }
-  #xrayRow { position: absolute; left: 24px; top: 64px; background: #fff; color: var(--ink); padding: 8px 14px; display: flex; gap: 9px; align-items: center; cursor: pointer; }
-  #xrayRow input { width: 18px; height: 18px; accent-color: var(--orange); }
-  #fd { display: flex; align-items: stretch; background: var(--orange); color: var(--ink); }
-  #fd .go { display: flex; }
-  #fd .go button { border: 0; background: var(--ink); color: #fff; font: 800 36px/1 var(--big); padding: 14px 32px; white-space: nowrap; }
-  #tele { display: flex; flex-wrap: wrap; gap: 4px clamp(14px, 2.2vw, 36px); padding: 12px 24px; align-items: center; flex: 1; }
-  #tele div { min-width: 76px; }
-  #tele b { display: block; font: 800 40px/1 var(--big); white-space: nowrap; } #tele em { font-style: normal; font-size: 0.55em; margin-left: 4px; }
-  #tele small { font-size: 15px; }
-  #plot { width: 250px; height: 104px; margin: 8px 20px; align-self: center; }
-  .fuel { align-self: center; width: 170px; font-size: 15px; }
-  .fuel div { height: 14px; border: 2px solid var(--ink); background: #fff; margin-bottom: 4px; } .fuel i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
-  #events { position: absolute; right: 0; top: 0; background: #fff; color: var(--ink); max-width: 420px; }
-  #events div { padding: 6px 16px; } #events .now { font-weight: 700; }
+  .sl { padding: 4px 0; display: flex; flex-direction: column; justify-content: flex-end; } .sl label { display: flex; justify-content: space-between; gap: 12px; color: var(--soft); font-size: 16px; } .sl label span { color: #fff; font-weight: 600; white-space: nowrap; }
+  input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 0; background: none; cursor: pointer; --f: 50%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, #fff var(--f), #44474e var(--f)); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 9px; background: #44474e; } input[type=range]::-moz-range-progress { height: 6px; border-radius: 9px; background: #fff; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: #fff; border: 0; transition: transform .15s; }
+  input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 0; }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.25); }
 
-  @media (max-width: 900px) {
-    #cols { grid-template-columns: minmax(0, 1fr); } #cols > section { margin-bottom: 30px; }
-    #fd { flex-wrap: wrap; } #plot { width: calc(50% - 40px); min-width: 170px; margin: 8px 12px; } .fuel { width: calc(50% - 28px); min-width: 130px; }
-    #tele { flex: 1 0 100%; } .fuel { margin-left: 16px; } #fd .go { width: 100%; } #fd .go button { flex: 1; }
+  #build .pin { justify-content: space-between; gap: 12px; padding-block: clamp(18px, 4vh, 44px) 20px; }
+  #build h2 { font-size: clamp(32px, 4.2vw, 64px); }
+  #say { margin-top: 10px; color: #d5d7dc; max-width: 62ch; } #say.bad { color: #000; background: #ffb020; padding: 8px 14px; border-radius: 10px; width: fit-content; }
+  #dock { display: grid; gap: 14px; }
+  #sum { display: flex; flex-wrap: wrap; gap: 6px clamp(24px, 4.5vw, 72px); align-items: end; } #sum b { display: block; font-size: clamp(30px, 3.9vw, 58px); font-weight: 650; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; } #sum span { color: var(--soft); font-size: 16px; } #sum em { font-style: normal; color: #ffc46b; }
+  #ctl { background: #17181b; border-radius: 22px; padding: 16px 24px 18px; }
+  #ctl .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; } #ctl .seg { margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 34px; margin-top: 14px; }
+  .pick { display: grid; gap: 6px; color: var(--soft); font-size: 16px; } .pick select { height: 40px; border: 0; border-radius: 10px; background: #303339; color: #fff; padding: 0 10px; font-weight: 600; }
+  .plain { border: 0; background: none; color: #d5d7dc; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; }
+
+  #go .pin { justify-content: flex-start; padding-top: 13vh; color: #10131a; } #go h2 { max-width: 8.4em; } #go .lead { color: #10131a; max-width: 60ch; }
+  .fire { border: 0; border-radius: 99px; background: var(--fire); color: #000; font-weight: 700; font-size: 24px; padding: 18px 46px; margin-top: 28px; width: fit-content; transition: transform .15s; } .fire:hover { transform: scale(1.04); } .fire:disabled { background: #888; }
+  #flight { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #fff; }
+  #flight button { pointer-events: auto; }
+  #tele { padding: 22px var(--pad) 26px; display: flex; flex-wrap: wrap; gap: 10px clamp(20px, 4vw, 64px); align-items: end; padding-top: 0; }
+  #board { position: absolute; left: 0; right: 0; bottom: 0; padding-top: 110px; background: linear-gradient(transparent, #000d 100px, #000 70%); }
+  #track { position: relative; margin: 0 calc(var(--pad) + 60px) 74px var(--pad); height: 3px; background: #6b6f77; } #prog { height: 100%; background: var(--fire); transform-origin: left; transform: scaleX(0); }
+  #line { list-style: none; margin: 0; padding: 0; font-size: 15px; line-height: 1.25; color: #d5d7dc; } #line li { position: absolute; top: -5px; padding-top: 22px; white-space: nowrap; } #line li::before { content: ""; position: absolute; left: 0; top: 0; width: 13px; height: 13px; border-radius: 50%; background: #fff; } #line b { display: block; color: #fff; } #line li:last-child { transform: translateX(-100%); text-align: right; } #line li:last-child::before { left: auto; right: 0; }
+  #after { position: absolute; left: var(--pad); top: 130px; max-width: 38ch; text-shadow: 0 1px 12px #000; } #after .fire { font-size: 19px; padding: 14px 32px; margin-top: 18px; }
+  #tele div b { display: block; font-size: clamp(26px, 3.6vw, 54px); font-weight: 650; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; } #tele small { font-size: 15px; color: var(--soft); } #tele em { font-style: normal; font-size: .5em; margin-left: 5px; letter-spacing: 0; }
+  .tanks { display: grid; gap: 8px; } .tank { width: 150px; }  .tank i { display: block; height: 10px; border-radius: 9px; background: #44474e; overflow: hidden; margin-bottom: 3px; } .tank i i { background: #fff; margin: 0; transform-origin: left; }
+  #event { position: absolute; left: var(--pad); top: 34px; font-size: clamp(30px, 4.4vw, 68px); font-weight: 650; font-stretch: 118%; letter-spacing: -0.02em; line-height: 1; max-width: 11em; text-shadow: 0 2px 26px #0009; }
+  #close { position: absolute; right: var(--pad); top: 30px; border: 0; border-radius: 99px; background: #000; color: #fff; padding: 12px 24px; min-height: 48px; }
+
+  #more { pointer-events: auto; background: #fff; color: #111; padding: 110px var(--pad); } #more > div { max-width: 1100px; margin: 0 auto; }
+  #more h2 { font-size: clamp(32px, 4vw, 60px); margin-bottom: 28px; } #more h2 ~ h2 { margin-top: 90px; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: 13px 0 13px 18px; border-top: 1px solid #d3d5d9; text-align: right; font-weight: 400; } th { border: 0; font-weight: 650; } td:first-child { text-align: left; padding-left: 0; } td + td { font-weight: 600; white-space: nowrap; }
+  #more p { max-width: 68ch; margin-bottom: 18px; }
+  body.flying main { visibility: hidden; } body.flying { overflow: hidden; }
+  .no3d #stage, .no3d #marks { display: none; } #no3d { position: relative; z-index: 2; background: #ffb020; color: #000; padding: 12px var(--pad); }
+
+  @media (max-width: 760px) {
+    body { font-size: 17px; }
+    .cap { top: auto; bottom: 7vh; width: calc(100% - 2 * var(--pad)); }
+    #hero .pin { justify-content: flex-start; padding-top: 84px; } #engine .pin { justify-content: flex-end; } #engine .box { width: 100%; } .seg { margin-top: 16px; } .pair, .heat { margin-top: 14px; } #engine .lead { margin-top: 12px; max-width: none; }
+    #hint { bottom: 40px; } #hero .pin { background: linear-gradient(transparent 78%, #000 92%); } #inside .pin { background: linear-gradient(transparent 50%, #000c 68%, #000 76%); } #engine .pin { background: linear-gradient(transparent 24%, #000c 36%, #000 48%); }
+    #go .pin { padding-top: 8vh; }
+    #ctl { padding: 12px 14px; border-radius: 18px; } .grid { grid-template: auto auto / none; grid-auto-flow: column; grid-auto-columns: 58%; gap: 2px 22px; margin-top: 4px; overflow-x: auto; scroll-snap-type: x proximity; padding: 0 4px; } .grid > * { scroll-snap-align: start; } #ctl .seg { width: 100%; } #ctl .seg button { flex: 1; padding: 8px 6px; } .sl label, .pick { font-size: 13px; } input[type=range] { height: 32px; }
+    #sum { gap: 6px 16px; align-items: start; } #sum b { font-size: 24px; } #sum span { font-size: 12px; } #sum em { display: block; } #build .plain { font-size: 15px; } #say { font-size: 15px; }
+    #tele { gap: 10px 22px; padding: 0 20px 20px; } #track { margin-right: var(--pad); margin-bottom: 66px; } #line { font-size: 12px; } #after { top: 130px; right: var(--pad); background: #000c; border-radius: 18px; padding: 16px 18px; } .tank { width: 130px; } #event { font-size: 27px; max-width: 58vw; }
+    td, th { padding-left: 10px; font-size: 14px; }
   }
-  @media (max-width: 600px) {
-    body { font-size: 16px; }
-    #sum { gap: 16px; padding: 10px 16px; } #sum b { font-size: 30px; } #sum p { font-size: 13px; } #sum .xtra { display: none; }
-    #launch { padding: 10px 18px; font-size: 26px; }
-    #tele { padding: 10px 16px; gap: 6px 18px; } #tele div { min-width: 27%; } #tele b { font-size: 28px; }
-    #three.flying .bar3 [data-view] { display: none; }
-    #events { top: 46px; left: 0; right: auto; max-width: 100%; font-size: 14px; }
-    #three .bar3 button { padding: 8px 12px; font-size: 15px; } #three .bar3 { max-width: 100%; }
-    #xrayRow { top: 104px; left: 12px; } #altRow { left: 12px; bottom: 12px; width: calc(100% - 24px); }
-    #more { font-size: 15px; } .tag { font-size: 13px; padding: 3px 7px; } .tag span { font-size: 12px; }
-  }
+  @media (max-height: 640px) and (min-width: 761px) { #ctl { padding: 10px 18px; } .grid { margin-top: 6px; gap: 0 26px; } #dock { gap: 8px; } input[type=range] { height: 28px; } #engine h2 { font-size: 42px; } #engine .lead { font-size: 17px; margin-top: 12px; max-width: 44ch; } #engine .seg { margin-top: 16px; } #engine .pair, .heat { margin-top: 14px; } }
+  @media (prefers-reduced-motion: reduce) { #hint i { animation: none; } * { transition: none !important; } }
 </style>
 </head>
 <body>
+<div id="stage"><canvas id="view" aria-label="3D view of the launcher. Drag sideways to turn it."></canvas><div id="veil"></div></div>
+<div id="marks" aria-hidden="true"></div>
+<p id="no3d" role="status" hidden>This browser cannot show the 3D rocket because WebGL is off. All the inputs and figures below still work.</p>
 <main>
-<div id="top">
-  <h1 id="title">Rocket engine and launcher sizing</h1>
-  <p id="say" role="status">Loading the engine tables.</p>
-  <svg id="ship" role="group" aria-label="The launcher drawn to scale on its side, with its tanks and engines" height="180"></svg>
-  <div id="cols">
-    <section aria-labelledby="h1st">
-      <div class="top"><h2 id="h1st">Stage 1</h2><button class="link" data-open="booster">See inside the engine</button></div>
-      <div class="pick"><label for="boosterPair">Propellants</label><select id="boosterPair"></select></div>
-      <div id="boosterSl"></div>
-      <div class="pick"><label for="cycle1Sel">Engine cycle</label><select id="cycle1Sel"><option value="gg">Gas generator</option><option value="closed">Closed cycle, no loss</option></select></div>
-      <div id="cycle1Sl"></div>
-      <dl class="facts" id="f1"></dl>
-    </section>
-    <section aria-labelledby="h2nd">
-      <div class="top"><h2 id="h2nd">Stage 2</h2><button class="link" data-open="upper">See inside the engine</button></div>
-      <div class="pick"><label for="upperPair">Propellants</label><select id="upperPair"></select></div>
-      <div id="upperSl"></div>
-      <div class="pick"><label for="cycleSel">Engine cycle</label><select id="cycleSel"><option value="gg">Gas generator</option><option value="sc">Staged combustion, no loss</option></select></div>
-      <div id="cycleSl"></div>
-      <dl class="facts" id="f2"></dl>
-    </section>
-    <section aria-labelledby="hpay">
-      <div class="top"><h2 id="hpay">Payload</h2></div>
-      <div id="missionSl"></div>
-      <dl class="facts" id="f3"></dl>
-      <button class="link" data-open="vehicle">See the launcher in 3D</button><br>
-      <button class="link" id="resetAll">Back to the study launcher</button>
-    </section>
+<section id="hero"><div class="pin">
+  <p id="name">Rocket engine and launcher sizing</p>
+  <h1 id="title">Two stages to orbit</h1>
+  <p class="lead" id="sub" role="status">Loading the engine tables.</p>
+  <p id="hint"><i></i>Scroll to open it, drag to turn it</p>
+</div></section>
+<section id="inside" aria-label="Inside the launcher"><div class="pin" id="caps"></div></section>
+<section id="apart"><div class="pin">
+  <h2>It comes apart on the way up</h2>
+  <p class="lead" id="apartSay"></p>
+</div></section>
+<section id="engine"><div class="pin"><div class="box">
+  <h2 id="hot"></h2>
+  <p class="lead" id="hotSay"></p>
+  <div class="seg" role="group" aria-label="Engine"><button data-eng="1" aria-pressed="true">Stage 2 engine</button><button data-eng="0" aria-pressed="false">Stage 1 engine</button></div>
+  <div class="sl" style="margin-top:22px"><label for="alt">Altitude<span id="altV">0 km</span></label><input type="range" id="alt" min="0" max="80" step="0.5" value="0"></div>
+  <div class="pair"><p><b id="eF"></b><span>thrust</span></p><p><b id="eI"></b><span>specific impulse</span></p></div>
+  <p id="flow" style="margin-top:12px;color:#d5d7dc"></p>
+  <div class="heat"></div><p><span>300 K</span><span>gas temperature</span><span>3800 K</span></p>
+</div></div></section>
+<section id="build"><div class="pin">
+  <div><h2 id="buildT">Now change it</h2><p id="say" role="status"></p></div>
+  <div id="dock">
+    <div id="sum"><p><b id="k1">--</b><span>on the pad <em id="d1"></em></span></p><p><b id="k2">--</b><span>is payload <em id="d2"></em></span></p><p><b id="k3">--</b><span>thrust to weight <em id="d3"></em></span></p><p><b id="k4">--</b><span>tall <em id="d4"></em></span></p></div>
+    <div id="ctl"><div class="row"><div class="seg" role="tablist" aria-label="What to change"><button role="tab" id="t0" aria-controls="g0" aria-selected="true">Payload</button><button role="tab" id="t1" aria-controls="g1" aria-selected="false" tabindex="-1">Stage 1</button><button role="tab" id="t2" aria-controls="g2" aria-selected="false" tabindex="-1">Stage 2</button></div><button class="plain" id="resetAll">Back to the study launcher</button></div>
+      <div class="grid" id="g0" role="tabpanel" aria-labelledby="t0"></div>
+      <div class="grid" id="g1" role="tabpanel" aria-labelledby="t1" hidden><div class="pick"><label for="boosterPair">Propellants</label><select id="boosterPair"></select></div><div class="pick"><label for="cycle1Sel">Engine cycle</label><select id="cycle1Sel"><option value="gg">Gas generator</option><option value="closed">Closed cycle, no loss</option></select></div></div>
+      <div class="grid" id="g2" role="tabpanel" aria-labelledby="t2" hidden><div class="pick"><label for="upperPair">Propellants</label><select id="upperPair"></select></div><div class="pick"><label for="cycleSel">Engine cycle</label><select id="cycleSel"><option value="gg">Gas generator</option><option value="sc">Staged combustion, no loss</option></select></div></div>
+    </div>
   </div>
-</div>
-<div id="sum" class="white">
-  <p><b id="k1">--</b>on the pad</p>
-  <p><b id="k2">--</b>of that is payload</p>
-  <p class="xtra"><b id="k3">--</b>thrust to weight at lift-off</p>
-  <button id="launch">Launch it</button>
-</div>
-<div id="more" class="white">
+</div></section>
+<section id="go"><div class="pin">
+  <h2 id="goT">Your launcher is on the pad</h2>
+  <p class="lead" id="goSay"></p>
+  <button class="fire" id="launch">Launch it</button>
+</div></section>
+<section id="more"><div>
   <h2>Every figure for both stages</h2>
   <table id="out"></table>
   <h2>Where the numbers come from</h2>
@@ -189,40 +178,13 @@
     computed beforehand on grids and interpolated on this page, within 0.2 % of the exact values; the study launcher matches to 1e-5.
     Sizing, engine cycles, tanks and staging are line-by-line ports of the Python models.</p>
   <p>These parts are only drawn: the chamber contour (assumed L*, contraction ratio 2.5, 80 % bell with 30&deg; and 8&deg; wall angles),
-    the plume shape, the launch site, and the launch itself, which is a straight climb without drag. The stage 1 tanks assume
+    the pumps, the satellite, the plume shape, the launch site, and the launch itself, which is a straight climb without drag. The stage 1 tanks assume
     RP-1 at 810 kg/m&sup3;.</p>
-  <p>Keys: <b>1</b>, <b>2</b> and <b>3</b> open the launcher, the stage 2 engine and the stage 1 engine in 3D, <b>X</b> cuts the skin away,
-    <b>L</b> launches, <b>R</b> resets the launch and <b>Esc</b> closes the 3D view.</p>
+  <p>Keys: <b>L</b> launches, <b>R</b> starts the flight again and <b>Esc</b> closes it.</p>
   <p><a href="https://github.com/harshjoshi7/rocket-engine-sizing">Source code and validation</a></p>
-</div>
+</div></section>
 </main>
-
-<div id="three" role="dialog" aria-modal="true" aria-label="3D view" hidden>
-  <div id="scene">
-  <canvas id="view" aria-label="3D view of the launcher or thrust chamber"></canvas>
-  <div id="tags"><svg></svg></div>
-  <p id="no3d" role="status" hidden>This browser cannot show the 3D view because WebGL is off. The launch figures below still run, and the drawing on the page works without it.</p>
-  <div class="bar3">
-    <button id="back">Close</button>
-    <button data-view="vehicle">Launcher</button>
-    <button data-view="upper">Stage 2 engine</button>
-    <button data-view="booster">Stage 1 engine</button>
-  </div>
-  <label id="xrayRow"><input type="checkbox" id="xray" checked>Show the tanks inside</label>
-  <div id="altRow" hidden>
-    <div class="sl"><label for="alt">Altitude<span id="altV">0 km</span></label><input type="range" id="alt" min="0" max="80" step="0.5" value="0"></div>
-    <p id="altOut"></p>
-    <div class="legend"></div><div class="legend-l"><span>300 K</span><span>gas temperature</span><span>3800 K</span></div>
-  </div>
-  <div id="events" role="status" hidden></div>
-  </div>
-  <div id="fd">
-    <div class="go"><button id="fly">Launch it</button><button id="resetLaunch" hidden>Reset</button></div>
-    <div id="tele"></div>
-    <div class="fuel" hidden>Stage 1 propellant<div><i id="bar1"></i></div>Stage 2 propellant<div><i id="bar2"></i></div></div>
-    <canvas id="plot" width="500" height="208" aria-label="Altitude against time" hidden></canvas>
-  </div>
-</div>
+<div id="flight" hidden><p id="event" role="status"></p><div id="after" hidden><p>A real launcher would have tipped over long before this and spent stage 2 building sideways speed. This flight goes straight up to show the burns and the staging.</p><button class="fire" id="again">Launch again</button></div><button id="close">Close</button><div id="board"><div id="track"><div id="prog"></div><ol id="line"></ol></div><div id="tele"></div></div></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
