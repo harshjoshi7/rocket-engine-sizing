@@ -21,7 +21,9 @@ from the on-board camera is made up.
 
 Keys: `L` launches, `R` launches again, `C` changes the camera and `Esc` ends the flight.
 
-![The page: the study launcher on its side, to scale, with the inputs under each stage](results/explorer_vehicle.png)
+![The page opens with the study launcher, 41 metres tall, against black](results/explorer_vehicle.png)
+
+![The launch seen from the on-board camera: stage 1 falls away over land and sea, with dials for both stages](results/explorer_launch.jpg)
 
 ## Quick start
 
@@ -123,7 +125,7 @@ The left plot shows the classical result that the optimum Isp O/F for LOX/LH2 li
 
 ## Interactive explorer
 
-![Stage-1 engine cut-away at sea level](results/explorer_engine.png)
+![Stage 2 engine cut open in vacuum, coloured by gas temperature, with its plume](results/explorer_engine.png)
 
 A browser cannot run Cantera, so the explorer works in two layers:
 
